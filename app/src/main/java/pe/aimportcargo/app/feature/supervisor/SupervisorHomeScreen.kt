@@ -46,6 +46,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.TableChart
 import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material.icons.filled.WbTwilight
 import androidx.compose.material3.Button
@@ -71,9 +72,9 @@ import androidx.compose.material3.NavigationDrawerItemDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.TabRowDefaults
 import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.material3.Text
@@ -104,6 +105,9 @@ import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.launch
 import pe.aimportcargo.app.core.notification.AppNotificationHelper
 import pe.aimportcargo.app.feature.courier.Delivery
+import pe.aimportcargo.app.feature.courier.currentDateString
+import pe.aimportcargo.app.feature.courier.extractDocumentUploadDate
+import pe.aimportcargo.app.feature.courier.formatBlockWithoutHours
 
 val AdminPrimaryBlue = Color(0xFF0B57D0)
 val AdminLightBg = Color(0xFFF0F4F9)
@@ -129,7 +133,7 @@ fun SupervisorHomeScreen(
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val coroutineScope = rememberCoroutineScope()
 
-    var selectedTab by remember { mutableIntStateOf(0) } // 0 = Indicadores, 1 = Entregas, 2 = Repartidores, 3 = CRM Clientes
+    var selectedTab by remember { mutableIntStateOf(0) } // 0 = Datas Excel, 1 = Indicadores, 2 = Entregas, 3 = Repartidores, 4 = CRM Operativo
     var searchQuery by remember { mutableStateOf("") }
     var selectedRegionFilter by remember { mutableStateOf("Todas") }
     var selectedBlockFilter by remember { mutableStateOf("Todos") } // Todos, Bloque 1, Bloque 2, Bloque 3
@@ -138,6 +142,8 @@ fun SupervisorHomeScreen(
     var comboExpanded by remember { mutableStateOf(false) }
 
     val allDeliveries = remember { mutableStateListOf<Delivery>() }
+    val storedCampaigns = remember { mutableStateListOf<ExcelCampaign>() }
+    var selectedCampaignForOrders by remember { mutableStateOf<ExcelCampaign?>(null) }
     val registeredUsers = remember { mutableStateListOf<UserProfile>() }
     val notifiedDeliveryIds = remember { mutableSetOf<String>() }
     var isInitialLoad by remember { mutableStateOf(true) }
@@ -160,15 +166,39 @@ fun SupervisorHomeScreen(
         try {
             val db = FirebaseFirestore.getInstance()
 
+            db.collection("campanas_excel").addSnapshotListener { snapshot, _ ->
+                if (snapshot != null) {
+                    storedCampaigns.clear()
+                    for (doc in snapshot.documents) {
+                        val ts = doc.getTimestamp("timestamp")
+                        val fechaMillis = doc.getLong("fechaMillis") ?: ts?.toDate()?.time ?: 0L
+                        val fechaCreacion = doc.getString("fechaCreacion")?.takeIf { it.isNotBlank() } ?: currentDateString()
+                        storedCampaigns.add(
+                            ExcelCampaign(
+                                id = doc.id,
+                                numericId = doc.getString("numericId") ?: doc.id.takeLast(3),
+                                nombreCampana = doc.getString("nombreCampana") ?: doc.id,
+                                proveedor = doc.getString("proveedor") ?: "LEONISA PERU",
+                                rucProveedor = doc.getString("rucProveedor") ?: "",
+                                fechaCreacion = fechaCreacion,
+                                fechaMillis = fechaMillis,
+                                isVirtual = false
+                            )
+                        )
+                    }
+                }
+            }
+
             db.collection("entregas").addSnapshotListener { snapshot, _ ->
                 if (snapshot != null) {
                     val previousStatuses = allDeliveries.associate { it.id to it.status }
                     allDeliveries.clear()
                     for (doc in snapshot.documents) {
                         val status = doc.getString("status") ?: "Pendiente"
-                        val tracking = doc.getString("trackingCode") ?: ""
+                        val tracking = doc.getString("trackingCode") ?: doc.id
                         val client = doc.getString("clientName") ?: ""
                         val deliveryId = doc.id
+                        val ts = doc.getTimestamp("fechaImportacion") ?: doc.getTimestamp("fechaCreacion")
 
                         val delivery = Delivery(
                             id = deliveryId,
@@ -179,12 +209,21 @@ fun SupervisorHomeScreen(
                             district = doc.getString("district") ?: "",
                             region = doc.getString("region") ?: "San Martín",
                             originAddress = doc.getString("originAddress") ?: "Almacén Central (Av. Argentina 1450, Lima)",
-                            block = (doc.getString("block") ?: "Bloque 1 (Mañana)")
-                                .replace(Regex("\\s*\\d{2}:\\d{2}\\s*-\\s*\\d{2}:\\d{2}"), "")
-                                .trim(),
+                            block = formatBlockWithoutHours(doc.getString("block") ?: "Bloque 1 (Mañana)"),
                             status = status,
                             photoUrl = doc.getString("photoUrl") ?: "",
-                            courierUid = doc.getString("courierUid") ?: ""
+                            notes = doc.getString("notes") ?: "",
+                            courierUid = doc.getString("courierUid") ?: "",
+                            tipoOperacion = doc.getString("tipoOperacion") ?: "Entrega Estándar",
+                            dniCliente = doc.getString("dniCliente") ?: "",
+                            codigoPrenda = doc.getString("codigoPrenda") ?: "",
+                            tipoPrenda = doc.getString("tipoPrenda") ?: "",
+                            uploadDate = extractDocumentUploadDate(doc),
+                            uploadTimestamp = ts?.toDate()?.time ?: 0L,
+                            campanaId = doc.getString("campanaId") ?: "",
+                            campanaNombre = doc.getString("campanaNombre") ?: "",
+                            proveedor = doc.getString("proveedor") ?: "",
+                            asignadoNombre = doc.getString("asignadoNombre") ?: ""
                         )
                         allDeliveries.add(delivery)
 
@@ -230,6 +269,10 @@ fun SupervisorHomeScreen(
                 }
             }
         } catch (_: Exception) { }
+    }
+
+    val combinedCampaigns = remember(storedCampaigns.toList(), allDeliveries.toList()) {
+        buildCombinedCampaigns(storedCampaigns, allDeliveries)
     }
 
     // Filtrado de entregas por Región y Bloque de Pedido
@@ -305,11 +348,25 @@ fun SupervisorHomeScreen(
                 LazyColumn(modifier = Modifier.padding(vertical = 8.dp)) {
                     item {
                         NavigationDrawerItem(
-                            label = { Text("Indicadores & Gráficos", fontWeight = FontWeight.SemiBold) },
+                            label = { Text("Datas Excel (${combinedCampaigns.size})", fontWeight = FontWeight.SemiBold) },
                             selected = selectedTab == 0,
-                            icon = { Icon(Icons.Default.Home, contentDescription = null, tint = AdminPrimaryBlue) },
+                            icon = { Icon(Icons.Default.TableChart, contentDescription = null, tint = AdminPrimaryBlue) },
                             onClick = {
                                 selectedTab = 0
+                                selectedCampaignForOrders = null
+                                coroutineScope.launch { drawerState.close() }
+                            },
+                            modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
+                        )
+                    }
+                    item {
+                        NavigationDrawerItem(
+                            label = { Text("Indicadores & Gráficos", fontWeight = FontWeight.SemiBold) },
+                            selected = selectedTab == 1,
+                            icon = { Icon(Icons.Default.Home, contentDescription = null, tint = AdminPrimaryBlue) },
+                            onClick = {
+                                selectedTab = 1
+                                selectedCampaignForOrders = null
                                 coroutineScope.launch { drawerState.close() }
                             },
                             modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
@@ -318,10 +375,11 @@ fun SupervisorHomeScreen(
                     item {
                         NavigationDrawerItem(
                             label = { Text("Control de Entregas (${allDeliveries.size})", fontWeight = FontWeight.SemiBold) },
-                            selected = selectedTab == 1,
+                            selected = selectedTab == 2,
                             icon = { Icon(Icons.Default.LocalShipping, contentDescription = null, tint = AdminPrimaryBlue) },
                             onClick = {
-                                selectedTab = 1
+                                selectedTab = 2
+                                selectedCampaignForOrders = null
                                 coroutineScope.launch { drawerState.close() }
                             },
                             modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
@@ -330,10 +388,11 @@ fun SupervisorHomeScreen(
                     item {
                         NavigationDrawerItem(
                             label = { Text("Gestión de Repartidores (${registeredUsers.size})", fontWeight = FontWeight.SemiBold) },
-                            selected = selectedTab == 2,
+                            selected = selectedTab == 3,
                             icon = { Icon(Icons.Default.Person, contentDescription = null, tint = AdminPrimaryBlue) },
                             onClick = {
-                                selectedTab = 2
+                                selectedTab = 3
+                                selectedCampaignForOrders = null
                                 coroutineScope.launch { drawerState.close() }
                             },
                             modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
@@ -342,10 +401,11 @@ fun SupervisorHomeScreen(
                     item {
                         NavigationDrawerItem(
                             label = { Text("CRM de Clientes & Contactos", fontWeight = FontWeight.SemiBold) },
-                            selected = selectedTab == 3,
+                            selected = selectedTab == 4,
                             icon = { Icon(Icons.Default.ContactPhone, contentDescription = null, tint = AdminPrimaryBlue) },
                             onClick = {
-                                selectedTab = 3
+                                selectedTab = 4
+                                selectedCampaignForOrders = null
                                 coroutineScope.launch { drawerState.close() }
                             },
                             modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
@@ -418,9 +478,10 @@ fun SupervisorHomeScreen(
             ) {
                 Column(modifier = Modifier.fillMaxSize()) {
                     // PESTAÑAS ELEGANTES
-                    TabRow(
+                    ScrollableTabRow(
                         selectedTabIndex = selectedTab,
                         modifier = Modifier.fillMaxWidth(),
+                        edgePadding = 8.dp,
                         containerColor = Color.White,
                         contentColor = AdminPrimaryBlue,
                         indicator = { tabPositions ->
@@ -432,33 +493,70 @@ fun SupervisorHomeScreen(
                     ) {
                         Tab(
                             selected = selectedTab == 0,
-                            onClick = { selectedTab = 0 },
-                            text = { Text("Indicadores", fontWeight = FontWeight.Bold) }
+                            onClick = {
+                                selectedTab = 0
+                                selectedCampaignForOrders = null
+                            },
+                            text = { Text("Datas Excel", fontWeight = FontWeight.Bold) }
                         )
                         Tab(
                             selected = selectedTab == 1,
-                            onClick = { selectedTab = 1 },
-                            text = { Text("Entregas", fontWeight = FontWeight.Bold) }
+                            onClick = {
+                                selectedTab = 1
+                                selectedCampaignForOrders = null
+                            },
+                            text = { Text("Indicadores", fontWeight = FontWeight.Bold) }
                         )
                         Tab(
                             selected = selectedTab == 2,
-                            onClick = { selectedTab = 2 },
-                            text = { Text("Repartidores", fontWeight = FontWeight.Bold) }
+                            onClick = {
+                                selectedTab = 2
+                                selectedCampaignForOrders = null
+                            },
+                            text = { Text("Entregas", fontWeight = FontWeight.Bold) }
                         )
                         Tab(
                             selected = selectedTab == 3,
-                            onClick = { selectedTab = 3 },
+                            onClick = {
+                                selectedTab = 3
+                                selectedCampaignForOrders = null
+                            },
+                            text = { Text("Repartidores", fontWeight = FontWeight.Bold) }
+                        )
+                        Tab(
+                            selected = selectedTab == 4,
+                            onClick = {
+                                selectedTab = 4
+                                selectedCampaignForOrders = null
+                            },
                             text = { Text("CRM Operativo", fontWeight = FontWeight.Bold) }
                         )
                     }
 
-                    LazyColumn(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp)
-                    ) {
-                        if (selectedTab == 0) {
+                    if (selectedTab == 0) {
+                        val activeCampaign = selectedCampaignForOrders
+                        if (activeCampaign != null) {
+                            SupervisorCampaignOrdersView(
+                                campaign = activeCampaign,
+                                deliveries = getCampaignDeliveries(activeCampaign, allDeliveries),
+                                onBack = { selectedCampaignForOrders = null },
+                                onOpenMap = onOpenMap
+                            )
+                        } else {
+                            SupervisorExcelDashboardView(
+                                campaigns = combinedCampaigns,
+                                allDeliveries = allDeliveries,
+                                onVerPedidos = { camp -> selectedCampaignForOrders = camp }
+                            )
+                        }
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(16.dp)
+                        ) {
+                            if (selectedTab == 1) {
                             // RESUMEN EFECTIVIDAD GENERAL
                             item {
                                 Card(
@@ -616,7 +714,7 @@ fun SupervisorHomeScreen(
                                     }
                                 }
                             }
-                        } else if (selectedTab == 1) {
+                        } else if (selectedTab == 2) {
                             // TAB 1: BÚSQUEDA Y CONTROL CON COMBOBOX DE REGIÓN
                             item {
                                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -704,7 +802,7 @@ fun SupervisorHomeScreen(
                                     }
                                 }
                             }
-                        } else if (selectedTab == 2) {
+                        } else if (selectedTab == 3) {
                             // TAB 2: GESTIÓN DE REPARTIDORES
                             item {
                                 Text(
@@ -878,6 +976,7 @@ fun SupervisorHomeScreen(
                                 }
                             }
                         }
+                    }
                     }
                 }
             }

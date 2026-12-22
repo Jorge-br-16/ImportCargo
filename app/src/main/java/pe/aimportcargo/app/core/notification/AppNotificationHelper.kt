@@ -192,21 +192,32 @@ object AppNotificationHelper {
         }
     }
 
+    private fun escapeCsvCell(raw: String): String {
+        val cleaned = raw.replace("\r", " ").replace("\n", " ").trim()
+        return if (cleaned.contains(",") || cleaned.contains("\"") || cleaned.contains(";")) {
+            "\"" + cleaned.replace("\"", "\"\"") + "\""
+        } else {
+            cleaned
+        }
+    }
+
     fun generateAndDownloadExcelReport(context: Context, deliveries: List<pe.aimportcargo.app.feature.courier.Delivery>): String {
         return try {
             val sb = StringBuilder()
-            // SOLAMENTE 2 COLUMNAS SOLICITADAS: CODIGO_SOLICITANTE, NUMERO_CELULAR
-            sb.append("CODIGO_SOLICITANTE,NUMERO_CELULAR\n")
+            // BOM UTF-8 + 3 columnas solicitadas: numero de guia, nombre completo y numero de telefono
+            sb.append("\uFEFF")
+            sb.append("NUMERO_GUIA,NOMBRE_COMPLETO,NUMERO_TELEFONO\n")
 
             deliveries.forEach { d ->
-                val cleanCode = d.trackingCode.replace(",", " ").trim()
-                val cleanPhone = d.phone.replace(",", " ").trim()
-                sb.append("$cleanCode,$cleanPhone\n")
+                val guia = escapeCsvCell(d.trackingCode)
+                val nombre = escapeCsvCell(d.clientName)
+                val telefono = escapeCsvCell(d.phone)
+                sb.append("$guia,$nombre,$telefono\n")
             }
 
-            val downloadsDir = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
+            val downloadsDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
             if (!downloadsDir.exists()) downloadsDir.mkdirs()
-            val csvFile = File(downloadsDir, "Solicitantes_CRM_${System.currentTimeMillis()}.csv")
+            val csvFile = File(downloadsDir, "Pedidos_Devolucion_${System.currentTimeMillis()}.csv")
             FileOutputStream(csvFile).use { out ->
                 out.write(sb.toString().toByteArray(Charsets.UTF_8))
             }
@@ -214,8 +225,8 @@ object AppNotificationHelper {
             showDeliveryNotification(
                 context = context,
                 trackingCode = "EXPORT_CSV",
-                clientName = "Exportación CRM",
-                status = "Archivo CSV generado con Código de Solicitante y Celular"
+                clientName = "Exportación CSV (${deliveries.size} pedidos)",
+                status = "CSV generado con N° Guía, Nombre Completo y Teléfono"
             )
 
             csvFile.absolutePath

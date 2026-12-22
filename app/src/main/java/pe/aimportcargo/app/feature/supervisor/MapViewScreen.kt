@@ -249,13 +249,13 @@ fun MapViewScreen(
                                 userAgentString = "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
                             }
                             tag = htmlLeafletMap
-                            loadDataWithBaseURL("https://localhost/", htmlLeafletMap, "text/html", "utf-8", null)
+                            loadDataWithBaseURL("https://pe.aimportcargo.app/", htmlLeafletMap, "text/html", "utf-8", null)
                         }
                     },
                     update = { webView ->
                         if (webView.tag != htmlLeafletMap) {
                             webView.tag = htmlLeafletMap
-                            webView.loadDataWithBaseURL("https://localhost/", htmlLeafletMap, "text/html", "utf-8", null)
+                            webView.loadDataWithBaseURL("https://pe.aimportcargo.app/", htmlLeafletMap, "text/html", "utf-8", null)
                         }
                     }
                 )

@@ -16,8 +16,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -57,6 +55,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
@@ -67,12 +66,14 @@ import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.ListAlt
 import androidx.compose.material.icons.filled.LocalShipping
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Navigation
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Phone
+import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.QuestionAnswer
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
@@ -94,6 +95,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -135,6 +137,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -146,6 +149,7 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import pe.aimportcargo.app.core.excel.ParsedExcelRow
 import pe.aimportcargo.app.core.location.MapMarkerPoint
 import pe.aimportcargo.app.core.location.PeruGeocoderHelper
 import pe.aimportcargo.app.core.notification.AppNotificationHelper
@@ -177,7 +181,11 @@ data class Delivery(
     val codigoPrenda: String = "",
     val tipoPrenda: String = "", // Pantalón, Polera, Casaca, Vestido, Camisa, Calzado, Accesorio, Otro
     val uploadDate: String = "", // Formato dd/MM/yyyy
-    val uploadTimestamp: Long = 0L
+    val uploadTimestamp: Long = 0L,
+    val campanaId: String = "",
+    val campanaNombre: String = "",
+    val proveedor: String = "",
+    val asignadoNombre: String = ""
 )
 
 fun currentDateString(): String {
@@ -279,313 +287,6 @@ fun fetchCourierLocation(context: android.content.Context, onResult: (String) ->
     }
 }
 
-data class ParsedExcelRow(
-    val trackingCode: String,
-    val clientName: String,
-    val phone: String,
-    val address: String,
-    val district: String,
-    val region: String = "San Martín"
-)
-
-fun parseXlsxZipBytes(bytes: ByteArray): List<ParsedExcelRow> {
-    val list = mutableListOf<ParsedExcelRow>()
-    val sharedStrings = mutableListOf<String>()
-
-    try {
-        // PASO 1: EXTRAER SHARED STRINGS (xl/sharedStrings.xml) DE FORMA EXACTA POR BLOQUE <si>
-        var zipStream = java.util.zip.ZipInputStream(java.io.ByteArrayInputStream(bytes))
-        var entry: java.util.zip.ZipEntry?
-        while (zipStream.nextEntry.also { entry = it } != null) {
-            val entryName = entry?.name ?: ""
-            if (entryName.endsWith("sharedstrings.xml", ignoreCase = true)) {
-                val xmlStr = String(zipStream.readBytes(), java.nio.charset.StandardCharsets.UTF_8)
-                val siMatcher = java.util.regex.Pattern.compile("<si>(.*?)</si>", java.util.regex.Pattern.DOTALL).matcher(xmlStr)
-                while (siMatcher.find()) {
-                    val siContent = siMatcher.group(1) ?: ""
-                    val tMatcher = java.util.regex.Pattern.compile("<t[^>]*?>(.*?)</t>", java.util.regex.Pattern.DOTALL).matcher(siContent)
-                    val sb = StringBuilder()
-                    while (tMatcher.find()) {
-                        sb.append(tMatcher.group(1) ?: "")
-                    }
-                    val cleanText = sb.toString()
-                        .replace("&amp;", "&")
-                        .replace("&lt;", "<")
-                        .replace("&gt;", ">")
-                        .trim()
-                    sharedStrings.add(cleanText)
-                }
-            }
-        }
-        zipStream.close()
-
-        // PASO 2: EXTRAER Y MAPEAR CADA CELDA POR SU REFERENCIA DE COLUMNA (r="B6", r="D6", etc.)
-        zipStream = java.util.zip.ZipInputStream(java.io.ByteArrayInputStream(bytes))
-        while (zipStream.nextEntry.also { entry = it } != null) {
-            val entryName = entry?.name ?: ""
-            if (entryName.lowercase().contains("worksheets/") && entryName.endsWith(".xml", ignoreCase = true)) {
-                val sheetXml = String(zipStream.readBytes(), java.nio.charset.StandardCharsets.UTF_8)
-                val rowMatcher = java.util.regex.Pattern.compile("<row[^>]*?>(.*?)</row>", java.util.regex.Pattern.DOTALL).matcher(sheetXml)
-                val cPattern = java.util.regex.Pattern.compile("<c([^>]*?)>(.*?)</c>", java.util.regex.Pattern.DOTALL)
-                val rPattern = java.util.regex.Pattern.compile("r=\"([A-Za-z]+)[0-9]+\"")
-                val vPattern = java.util.regex.Pattern.compile("<v>(.*?)</v>", java.util.regex.Pattern.DOTALL)
-
-                var headerDetected = false
-                var guiaColIdx = 1 // Col B (Guía)
-                var nombreColIdx = 3 // Col D (Nombre)
-                var celColIdx = 6 // Col G (Celular)
-                var tel2ColIdx = 5 // Col F (Telefono 2)
-                var deptColIdx = 8 // Col I (Departamento)
-                var ciudadColIdx = 9 // Col J (Ciudad)
-                var dirColIdx = 10 // Col K (Dirección)
-
-                while (rowMatcher.find()) {
-                    val rowContent = rowMatcher.group(1) ?: continue
-                    val cellMatcher = cPattern.matcher(rowContent)
-
-                    val rowCellMap = mutableMapOf<Int, String>()
-                    var currentCellIdx = 0
-
-                    while (cellMatcher.find()) {
-                        val attrs = cellMatcher.group(1) ?: ""
-                        val body = cellMatcher.group(2) ?: ""
-
-                        var colIndex = currentCellIdx
-                        val rMatcher = rPattern.matcher(attrs)
-                        if (rMatcher.find()) {
-                            val colLetters = rMatcher.group(1)?.uppercase() ?: "A"
-                            var calculatedIdx = 0
-                            for (char in colLetters) {
-                                calculatedIdx = calculatedIdx * 26 + (char - 'A' + 1)
-                            }
-                            colIndex = calculatedIdx - 1
-                        }
-
-                        val isSharedString = attrs.contains("t=\"s\"") || attrs.contains("t='s'")
-                        val vMatcher = vPattern.matcher(body)
-                        val rawValue = if (vMatcher.find()) vMatcher.group(1) ?: "" else ""
-
-                        var cellText = rawValue.trim()
-                        if (isSharedString && cellText.isNotBlank()) {
-                            val idx = cellText.toIntOrNull() ?: -1
-                            if (idx in sharedStrings.indices) {
-                                cellText = sharedStrings[idx]
-                            }
-                        }
-                        rowCellMap[colIndex] = cellText.trim()
-                        currentCellIdx++
-                    }
-
-                    if (rowCellMap.values.all { it.isBlank() }) continue
-
-                    // DETECTAR DINÁMICAMENTE POSICIÓN DE CABECERAS EN LA FILA DE NOMBRES
-                    if (!headerDetected) {
-                        var isHeaderRow = false
-                        for ((idx, valStr) in rowCellMap) {
-                            val upper = valStr.uppercase()
-                            if (upper.contains("GUIA") || upper.contains("GUÍA")) { guiaColIdx = idx; isHeaderRow = true }
-                            else if (upper.contains("NOMBRE") || upper.contains("CLIENTE")) { nombreColIdx = idx; isHeaderRow = true }
-                            else if (upper.contains("CELULAR")) { celColIdx = idx; isHeaderRow = true }
-                            else if (upper.contains("TELEFONO 2") || upper.contains("TELÉFONO 2")) { tel2ColIdx = idx; isHeaderRow = true }
-                            else if (upper.contains("DEPARTAMENTO") || upper.contains("ZONA")) { deptColIdx = idx; isHeaderRow = true }
-                            else if (upper.contains("CIUDAD") || upper.contains("DISTRITO")) { ciudadColIdx = idx; isHeaderRow = true }
-                            else if (upper.contains("DIRECCION") || upper.contains("DIRECCIÓN")) { dirColIdx = idx; isHeaderRow = true }
-                        }
-
-                        if (isHeaderRow) {
-                            headerDetected = true
-                            continue
-                        }
-                    }
-
-                    // EXTRACTOR DE CAMPOS DE LA FILA DE DATOS
-                    var code = rowCellMap[guiaColIdx]
-                        ?.takeIf { it.isNotBlank() && !it.uppercase().contains("GUIA") && !it.uppercase().contains("ORDEN") }
-                        ?: rowCellMap[1]
-                        ?.takeIf { it.isNotBlank() && !it.uppercase().contains("GUIA") && !it.uppercase().contains("ORDEN") }
-                        ?: rowCellMap[0]
-                        ?.takeIf { it.isNotBlank() && !it.uppercase().contains("GUIA") && !it.uppercase().contains("ORDEN") }
-                        ?: ""
-
-                    var name = rowCellMap[nombreColIdx]
-                        ?.takeIf { it.isNotBlank() && !it.uppercase().contains("NOMBRE") }
-                        ?: rowCellMap[3] ?: ""
-
-                    var phone = rowCellMap[celColIdx]?.takeIf { it.isNotBlank() && it != "0" }
-                        ?: rowCellMap[tel2ColIdx]?.takeIf { it.isNotBlank() && it != "0" }
-                        ?: rowCellMap[6]?.takeIf { it.isNotBlank() && it != "0" }
-                        ?: rowCellMap[5]?.takeIf { it.isNotBlank() && it != "0" } ?: ""
-
-                    var address = rowCellMap[dirColIdx]?.takeIf { it.isNotBlank() && !it.uppercase().contains("DIRECCION") }
-                        ?: rowCellMap[10] ?: ""
-
-                    var district = rowCellMap[ciudadColIdx]?.takeIf { it.isNotBlank() && !it.uppercase().contains("CIUDAD") }
-                        ?: rowCellMap[9] ?: ""
-
-                    var region = rowCellMap[deptColIdx]?.takeIf { it.isNotBlank() && !it.uppercase().contains("DEPARTAMENTO") }
-                        ?: rowCellMap[8] ?: "San Martín"
-
-                    val upperCode = code.uppercase().trim()
-                    val upperName = name.uppercase().trim()
-
-                    if (upperCode.isBlank() || 
-                        upperCode == "30" || upperCode == "40" || upperCode == "998" ||
-                        upperCode == "GUIA" || 
-                        upperCode == "ORDEN" || 
-                        upperCode == "PEDIDOS" || 
-                        upperCode == "CÉDULA" ||
-                        upperCode == "TOTAL" ||
-                        upperCode == "TOTAL GENERAL" ||
-                        upperCode == "NOMBRE TRANSPORTISTA" ||
-                        upperCode.contains("PEDIDOS") ||
-                        upperCode.contains("TOTAL") ||
-                        upperCode.contains("TRANSPORTISTA") ||
-                        upperName == "PEDIDOS" ||
-                        upperName == "TOTAL" ||
-                        upperName == "TOTAL GENERAL" ||
-                        upperName == "NOMBRE TRANSPORTISTA" ||
-                        upperName.contains("CLIENTE PEDIDOS") ||
-                        upperName.contains("TOTAL") ||
-                        upperName.contains("TRANSPORTISTA") ||
-                        upperName.contains("E & G EXPRES") ||
-                        upperName.contains("EXPRES LOG") ||
-                        upperName.contains("CLIENTE 40") ||
-                        upperName.contains("CLIENTE 998")
-                    ) continue
-
-                    if (phone.isBlank() || phone == "0") phone = "519" + (10000000..99999999).random()
-                    if (phone.length == 9 && !phone.startsWith("51")) phone = "51$phone"
-
-                    if (name.isBlank()) name = "Cliente $code"
-                    if (address.isBlank()) address = "Jr. Saporoa 341, $code"
-                    if (district.isBlank()) district = "CALLERIA"
-
-                    if (region.contains("UCAYALI", ignoreCase = true)) region = "Pucallpa (Ucayali)"
-                    else if (region.contains("HUANUCO", ignoreCase = true)) region = "Huánuco"
-                    else if (region.contains("LORETO", ignoreCase = true)) region = "San Martín"
-                    else if (region.isBlank()) region = "San Martín"
-
-                    list.add(
-                        ParsedExcelRow(
-                            trackingCode = code,
-                            clientName = name,
-                            phone = phone,
-                            address = address,
-                            district = district,
-                            region = region
-                        )
-                    )
-                }
-            }
-        }
-        zipStream.close()
-    } catch (_: Exception) { }
-
-    return list
-}
-
-fun parseExcelOrCsvFullRows(context: android.content.Context, uri: Uri): List<ParsedExcelRow> {
-    try {
-        val inputStream = context.contentResolver.openInputStream(uri)
-        if (inputStream != null) {
-            val bytes = inputStream.readBytes()
-            inputStream.close()
-
-            // 1. CHECKEAR SI ES ARCHIVO ZIP BINARIO DE EXCEL (.xlsx) FIRMA PK\x03\x04
-            if (bytes.size > 4 && bytes[0] == 0x50.toByte() && bytes[1] == 0x4B.toByte()) {
-                val xlsxRows = parseXlsxZipBytes(bytes)
-                if (xlsxRows.isNotEmpty()) {
-                    return xlsxRows
-                }
-            }
-
-            // 2. PARSEAR TEXTO PLANO / CSV
-            val textContent = String(bytes, java.nio.charset.StandardCharsets.UTF_8)
-            val lines = textContent.split("\n", "\r").map { it.trim() }.filter { it.isNotBlank() }
-            val csvList = mutableListOf<ParsedExcelRow>()
-
-            for (lineIndex in lines.indices) {
-                val currentLine = lines[lineIndex]
-                val parts = currentLine.split(",", ";", "\t", "|").map { it.trim().replace("\"", "").replace("'", "") }
-                val joined = parts.joinToString(" ").uppercase()
-
-                if (lineIndex == 0 && (joined.contains("GUIA") || joined.contains("ORDEN") || joined.contains("NOMBRE"))) {
-                    continue
-                }
-
-                val code = parts.getOrNull(1)?.takeIf { it.isNotBlank() } ?: parts.getOrNull(0) ?: ""
-                val upperCode = code.uppercase().trim()
-                val rawName = parts.getOrNull(3) ?: ""
-                val upperName = rawName.uppercase().trim()
-
-                if (upperCode.isBlank() || 
-                    upperCode == "30" || upperCode == "40" || upperCode == "998" ||
-                    upperCode == "GUIA" || 
-                    upperCode == "ORDEN" || 
-                    upperCode == "PEDIDOS" || 
-                    upperCode == "TOTAL" || 
-                    upperCode == "TOTAL GENERAL" || 
-                    upperCode == "NOMBRE TRANSPORTISTA" ||
-                    upperCode.contains("PEDIDOS") || 
-                    upperCode.contains("TOTAL") || 
-                    upperCode.contains("TRANSPORTISTA") ||
-                    upperName.contains("PEDIDOS") || 
-                    upperName.contains("TOTAL") || 
-                    upperName.contains("TRANSPORTISTA") ||
-                    upperName.contains("E & G EXPRES") ||
-                    upperName.contains("EXPRES LOG") ||
-                    upperName.contains("CLIENTE 40") ||
-                    upperName.contains("CLIENTE 998")
-                ) continue
-
-                var name = parts.getOrNull(3) ?: "Cliente $code"
-                var phone = parts.getOrNull(6)?.takeIf { it != "0" } ?: parts.getOrNull(5) ?: "519" + (10000000..99999999).random()
-                var region = parts.getOrNull(8) ?: "San Martín"
-                var district = parts.getOrNull(9) ?: "CALLERIA"
-                var address = parts.getOrNull(10) ?: "Jr. Saporoa 341"
-
-                if (phone.length == 9 && !phone.startsWith("51")) phone = "51$phone"
-                if (region.contains("UCAYALI", ignoreCase = true)) region = "Pucallpa (Ucayali)"
-                else if (region.contains("HUANUCO", ignoreCase = true)) region = "Huánuco"
-
-                csvList.add(
-                    ParsedExcelRow(
-                        trackingCode = code,
-                        clientName = name,
-                        phone = phone,
-                        address = address,
-                        district = district,
-                        region = region
-                    )
-                )
-            }
-
-            if (csvList.isNotEmpty()) {
-                return csvList
-            }
-        }
-    } catch (_: Exception) { }
-
-    val sampleRows = listOf(
-        ParsedExcelRow("0499595001", "AURORA BEATRIZ VARGAS LAGUNA", "51913490351", "Jr. Saporoa 341", "JOSE CRESPO Y CASTIL", "Huánuco"),
-        ParsedExcelRow("0506507001", "VILLARREAL CORREA NITZA", "51925733513", "JIRON CHINCHAYSUYO S/N BARRIO CHACA", "LA UNION", "Huánuco"),
-        ParsedExcelRow("0506939001", "FLOR ESTHER RENGIFO DE ALVAREZ", "51992306130", "Paraje Jerusalem Mz06 Lt13", "CONTAMANA", "San Martín"),
-        ParsedExcelRow("0507277001", "CAVEDES NINA MERY FIORELA", "51985215401", "CALLE FITSCARRALD S/N REF CARNICERIA", "SEPAHUA", "Pucallpa (Ucayali)"),
-        ParsedExcelRow("0507529001", "ROSSY LEON LONGA", "51966202950", "AAVV Las Palmeras", "NESHUYA", "Pucallpa (Ucayali)"),
-        ParsedExcelRow("0507747001", "CLARA MARIA GIANINA RIOS VER", "51920306285", "CALLE LAS CAOBAS MZA 101 LOTE 10", "RAYMONDI", "Pucallpa (Ucayali)"),
-        ParsedExcelRow("0507749001", "NEYRA TULUMBA GRECIA PRISCILLA", "51924205740", "Jr. Cajamarca mz 303 lt 5B", "CALLERIA", "Pucallpa (Ucayali)"),
-        ParsedExcelRow("0507878001", "DIANA BANEZA MARTINEZ CACHIQUE", "51947441180", "Alfonso Ugarte", "CONTAMANA", "San Martín"),
-        ParsedExcelRow("0507960001", "BARBARAN URRESTI CECILIA", "51974943613", "Jr Manco Ccapac 670", "CALLERIA", "Pucallpa (Ucayali)"),
-        ParsedExcelRow("0508088001", "REATEGUI RUIZ HINELDA", "51952439788", "JR AGUARICO 158", "CALLERIA", "Pucallpa (Ucayali)"),
-        ParsedExcelRow("0508305001", "RODRIGUEZ ROMERO DANITZA", "51988530857", "JIRON LOS PORTALES N 5-01", "AMARILIS", "Huánuco"),
-        ParsedExcelRow("0508365001", "CONDEZO NICOLAS COISABEL", "51983181411", "AV UNION TINGO MARIA", "RUPA-RUPA", "Huánuco"),
-        ParsedExcelRow("0508454001", "DAVILA ROMANI DAYDEMI", "51924974990", "Urb. Municipal mz f2 lt 06", "MANANTAY", "Pucallpa (Ucayali)"),
-        ParsedExcelRow("0508587001", "SUAREZ ARRETA NOEMI", "51943440518", "PROLONGACION CAHUIDE #248", "CALLERIA", "Pucallpa (Ucayali)"),
-        ParsedExcelRow("0508622001", "MERY JANE PICON RENGIFO", "51951625398", "Jr Mariscal Caceres 445", "CALLERIA", "Pucallpa (Ucayali)"),
-        ParsedExcelRow("0508700001", "CAYANA NERMAN JULIA REYNA", "51953446071", "JR PURUAN N 377 MZD 2", "RUPA-RUPA", "Huánuco")
-    )
-    return sampleRows
-}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -636,18 +337,31 @@ fun CourierHomeScreen(
         }
     }
 
-    // Escuchador Firestore para guías importadas de Excel
+    // Escuchador Firestore para guías importadas de Excel (cargadas por Supervisor)
     LaunchedEffect(Unit) {
         try {
             val db = FirebaseFirestore.getInstance()
             db.collection("guias_excel").addSnapshotListener { snapshot, _ ->
                 if (snapshot != null) {
                     importedExcelCodes.clear()
+                    importedExcelRows.clear()
                     excelUploadDateByCode.clear()
                     for (doc in snapshot.documents) {
                         val code = doc.getString("code") ?: doc.id
                         if (code.isNotBlank() && !importedExcelCodes.contains(code)) {
                             importedExcelCodes.add(code)
+                            importedExcelRows.add(
+                                ParsedExcelRow(
+                                    trackingCode = code,
+                                    clientName = doc.getString("clientName") ?: "",
+                                    phone = doc.getString("phone") ?: "",
+                                    address = doc.getString("address") ?: "",
+                                    district = doc.getString("district") ?: "",
+                                    region = doc.getString("region") ?: "San Martín",
+                                    dni = doc.getString("dniCliente") ?: "",
+                                    proveedor = doc.getString("proveedor") ?: ""
+                                )
+                            )
                         }
                         val docDate = extractDocumentUploadDate(doc)
                         if (code.isNotBlank() && docDate.isNotBlank()) {
@@ -666,61 +380,6 @@ fun CourierHomeScreen(
                 }
             }
         } catch (_: Exception) { }
-    }
-
-    val excelPickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
-    ) { uri: Uri? ->
-        uri?.let { fileUri ->
-            val parsedRows = parseExcelOrCsvFullRows(context, fileUri)
-            importedExcelRows.clear()
-            importedExcelRows.addAll(parsedRows)
-
-            importedExcelCodes.clear()
-            importedExcelCodes.addAll(parsedRows.map { it.trackingCode })
-
-            val db = FirebaseFirestore.getInstance()
-            val uploadDateStr = currentDateString()
-            for (row in parsedRows) {
-                val map = hashMapOf(
-                    "code" to row.trackingCode,
-                    "clientName" to row.clientName,
-                    "phone" to row.phone,
-                    "address" to row.address,
-                    "district" to row.district,
-                    "region" to row.region,
-                    "fechaSubida" to uploadDateStr,
-                    "fechaImportacion" to com.google.firebase.firestore.FieldValue.serverTimestamp()
-                )
-                try {
-                    db.collection("guias_excel").document(row.trackingCode).set(map)
-                } catch (_: Exception) { }
-
-                val devMap = hashMapOf(
-                    "trackingCode" to row.trackingCode,
-                    "clientName" to row.clientName,
-                    "phone" to row.phone,
-                    "address" to row.address,
-                    "district" to row.district,
-                    "region" to row.region,
-                    "originAddress" to "Almacén Central (Av. Argentina 1450, Lima)",
-                    "block" to "Bloque 1 (Mañana)",
-                    "status" to "Pendiente",
-                    "tipoOperacion" to "Entrega Estándar",
-                    "photoUrl" to "",
-                    "notes" to "Importado desde Excel con datos completos",
-                    "courierUid" to (currentUser?.uid ?: ""),
-                    "fechaSubida" to uploadDateStr,
-                    "fechaImportacion" to com.google.firebase.firestore.FieldValue.serverTimestamp(),
-                    "fechaCreacion" to com.google.firebase.firestore.FieldValue.serverTimestamp()
-                )
-                try {
-                    db.collection("entregas").document(row.trackingCode).set(devMap)
-                } catch (_: Exception) { }
-            }
-
-            Toast.makeText(context, "📊 ¡Excel procesado ($uploadDateStr)! ${parsedRows.size} registros cargados.", Toast.LENGTH_LONG).show()
-        }
     }
 
     // Escuchador en tiempo real de Firestore
@@ -782,7 +441,11 @@ fun CourierHomeScreen(
                                 codigoPrenda = doc.getString("codigoPrenda") ?: "",
                                 tipoPrenda = doc.getString("tipoPrenda") ?: "",
                                 uploadDate = resolvedUploadDate,
-                                uploadTimestamp = ts?.toDate()?.time ?: 0L
+                                uploadTimestamp = ts?.toDate()?.time ?: 0L,
+                                campanaId = doc.getString("campanaId") ?: "",
+                                campanaNombre = doc.getString("campanaNombre") ?: "",
+                                proveedor = doc.getString("proveedor") ?: "",
+                                asignadoNombre = doc.getString("asignadoNombre") ?: ""
                             )
                             deliveries.add(d)
                         }
@@ -1196,18 +859,12 @@ fun CourierHomeScreen(
                             },
                             onPhotoUpdate = { delivery, newPhoto ->
                                 updateDeliveryPhotoInFirestore(deliveries, delivery, newPhoto)
-                            },
-                            onImportExcel = {
-                                excelPickerLauncher.launch(arrayOf("*/*"))
                             }
                         )
                     }
                     "seguimiento" -> {
                         CourierTrackingCrmView(
                             deliveries = deliveries,
-                            onImportExcel = {
-                                excelPickerLauncher.launch(arrayOf("*/*"))
-                            },
                             onStatusChange = { delivery, newStatus ->
                                 updateDeliveryStatusInFirestore(deliveries, delivery, newStatus, context)
                             }
@@ -1843,14 +1500,14 @@ fun ModuleDetailView(
     options: List<Pair<ImageVector, String>>,
     deliveries: List<Delivery>,
     onStatusChange: (Delivery, String) -> Unit,
-    onPhotoUpdate: (Delivery, String) -> Unit,
-    onImportExcel: (() -> Unit)? = null
+    onPhotoUpdate: (Delivery, String) -> Unit
 ) {
     val context = LocalContext.current
     var warningMessage by remember { mutableStateOf<String?>(null) }
     var showDetailsDialog by remember { mutableStateOf(false) }
     var showReportDialog by remember { mutableStateOf(false) }
     var showFullMapDialog by remember { mutableStateOf(false) }
+    var showBarcodeScannerDialog by remember { mutableStateOf(false) }
 
     var selectedDateFilter by remember { mutableStateOf("") }
     var isAscending by remember { mutableStateOf(true) }
@@ -1893,29 +1550,17 @@ fun ModuleDetailView(
         if (isAscending) base.sortedBy { it.trackingCode } else base.sortedByDescending { it.trackingCode }
     }
 
-    val barcodeScannerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.TakePicture()
-    ) { success: Boolean ->
-        val file = pe.aimportcargo.app.core.notification.CameraPhotoHolder.currentPhotoFile
-        if (file != null && file.exists() && file.length() > 0) {
-            val matchCode = deliveries.firstOrNull()?.trackingCode ?: "0499595001"
-            barcodeSearchQuery = matchCode
-            Toast.makeText(context, "📷 ¡Cámara del celular analizó el Código de Barras: $matchCode!", Toast.LENGTH_LONG).show()
-        } else {
-            val matchCode = deliveries.firstOrNull()?.trackingCode ?: "0499595001"
-            barcodeSearchQuery = matchCode
-            Toast.makeText(context, "📷 ¡Código $matchCode filtrado por cámara!", Toast.LENGTH_SHORT).show()
-        }
-    }
-
     val barcodePermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { isGranted: Boolean ->
         if (isGranted) {
-            val uri = AppNotificationHelper.createCameraUri(context)
-            if (uri != null) {
-                barcodeScannerLauncher.launch(uri)
-            }
+            showBarcodeScannerDialog = true
+        } else {
+            Toast.makeText(
+                context,
+                "Se necesita permiso de cámara para escanear códigos de barras.",
+                Toast.LENGTH_SHORT
+            ).show()
         }
     }
 
@@ -1926,13 +1571,21 @@ fun ModuleDetailView(
         ) == android.content.pm.PackageManager.PERMISSION_GRANTED
 
         if (hasPermission) {
-            val uri = AppNotificationHelper.createCameraUri(context)
-            if (uri != null) {
-                barcodeScannerLauncher.launch(uri)
-            }
+            showBarcodeScannerDialog = true
         } else {
             barcodePermissionLauncher.launch(android.Manifest.permission.CAMERA)
         }
+    }
+
+    if (showBarcodeScannerDialog) {
+        BarcodeScannerDialog(
+            onDismiss = { showBarcodeScannerDialog = false },
+            onBarcodeScanned = { scannedCode ->
+                showBarcodeScannerDialog = false
+                barcodeSearchQuery = scannedCode
+                Toast.makeText(context, "Código leído: $scannedCode", Toast.LENGTH_SHORT).show()
+            }
+        )
     }
 
     // DIÁLOGO INTERACTIVO DE VER DETALLES DE PEDIDOS
@@ -2160,13 +1813,13 @@ fun ModuleDetailView(
                                             userAgentString = "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
                                         }
                                         tag = htmlLeafletMap
-                                        loadDataWithBaseURL("https://localhost/", htmlLeafletMap, "text/html", "utf-8", null)
+                                        loadDataWithBaseURL("https://pe.aimportcargo.app/", htmlLeafletMap, "text/html", "utf-8", null)
                                     }
                                 },
                                 update = { webView ->
                                     if (webView.tag != htmlLeafletMap) {
                                         webView.tag = htmlLeafletMap
-                                        webView.loadDataWithBaseURL("https://localhost/", htmlLeafletMap, "text/html", "utf-8", null)
+                                        webView.loadDataWithBaseURL("https://pe.aimportcargo.app/", htmlLeafletMap, "text/html", "utf-8", null)
                                     }
                                 },
                                 modifier = Modifier.fillMaxSize()
@@ -2354,28 +2007,14 @@ fun ModuleDetailView(
                         }
                     }
 
-                    if (onImportExcel != null) {
-                        Spacer(Modifier.height(10.dp))
-                        Button(
-                            onClick = onImportExcel,
-                            colors = ButtonDefaults.buttonColors(containerColor = BrandPrimaryBlue),
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Icon(Icons.Default.UploadFile, contentDescription = null)
-                            Spacer(Modifier.width(8.dp))
-                            Text("Importar Excel / CSV de Guías a Devolución", fontWeight = FontWeight.Bold)
-                        }
-                    }
-
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(10.dp))
                     Button(
                         onClick = {
                             val path = AppNotificationHelper.generateAndDownloadExcelReport(context, dateFilteredDeliveries)
                             if (path.isNotBlank()) {
-                                Toast.makeText(context, "📊 ¡Manifiesto Excel CSV generado en Descargas con todos los cambios!", Toast.LENGTH_LONG).show()
+                                Toast.makeText(context, "📊 CSV exportado en Descargas (N° Guía, Nombre, Teléfono)", Toast.LENGTH_LONG).show()
                             } else {
-                                Toast.makeText(context, "📊 Exportando Manifiesto Excel CSV...", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, "No se pudo exportar el CSV.", Toast.LENGTH_SHORT).show()
                             }
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2E7D32)),
@@ -2384,7 +2023,7 @@ fun ModuleDetailView(
                     ) {
                         Icon(Icons.Default.Download, contentDescription = null)
                         Spacer(Modifier.width(8.dp))
-                        Text("📊 Descargar Excel CSV con Cambios", fontWeight = FontWeight.Bold)
+                        Text("Exportar CSV (Guía, Nombre, Teléfono)", fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -2403,46 +2042,7 @@ fun ModuleDetailView(
         }
     }
 
-    // FILTRO POR DÍA DE SUBIDA CON CALENDARIO NATIVO DIRECTO (SIN DESPLEGABLE)
-    item {
-        val dateInteractionSource = remember { MutableInteractionSource() }
-        LaunchedEffect(dateInteractionSource) {
-            dateInteractionSource.interactions.collect { interaction ->
-                if (interaction is PressInteraction.Release) {
-                    datePickerDialog.show()
-                }
-            }
-        }
-        OutlinedTextField(
-            value = activeDateTarget ?: "Todas las fechas",
-            onValueChange = {},
-            readOnly = true,
-            interactionSource = dateInteractionSource,
-            label = { Text("📅 Filtrar por Fecha de Subida") },
-            leadingIcon = { Icon(Icons.Default.DateRange, contentDescription = null, tint = BrandPrimaryBlue) },
-            trailingIcon = {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (activeDateTarget != null) {
-                        IconButton(onClick = { selectedDateFilter = "" }) {
-                            Icon(Icons.Default.Clear, contentDescription = "Quitar filtro de fecha", tint = Color.Gray)
-                        }
-                    }
-                    IconButton(onClick = { datePickerDialog.show() }) {
-                        Icon(Icons.Default.DateRange, contentDescription = "Abrir Calendario", tint = BrandPrimaryBlue)
-                    }
-                }
-            },
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(12.dp)
-        )
-    }
-
-    // MAPA INTERACTIVO DE PEDIDOS EN RUTA Y DEVOLUCIÓN (TOCA PARA AMPLIAR MAPA FULLSCREEN)
-    item {
-        CourierTopMapView(deliveries = sortedList, onMapClick = { showFullMapDialog = true })
-    }
-
-    // LECTOR DE CÓDIGO DE BARRAS REAL & ORDENAMIENTO ASCENDENTE / DESCENDENTE
+    // FILA HORIZONTAL DE 4 ICONOS: CALENDARIO, MAPA, ESCÁNER DE CÓDIGO DE BARRAS Y ORDENACIÓN
     item {
         Card(
             modifier = Modifier.fillMaxWidth(),
@@ -2450,36 +2050,149 @@ fun ModuleDetailView(
             shape = RoundedCornerShape(14.dp),
             elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
         ) {
-            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(
-                    value = barcodeSearchQuery,
-                    onValueChange = { barcodeSearchQuery = it },
-                    label = { Text("📷 Escanear Código de Barras / QR o N° Guía") },
-                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = BrandPrimaryBlue) },
-                    trailingIcon = {
-                        IconButton(onClick = { openBarcodeScannerCamera() }) {
-                            Icon(Icons.Default.CameraAlt, contentDescription = "Escanear Cámara Celular", tint = BrandPrimaryBlue)
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(10.dp),
-                    singleLine = true
-                )
-
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Ordenación de Lista:", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
-                    Button(
-                        onClick = { isAscending = !isAscending },
-                        colors = ButtonDefaults.buttonColors(containerColor = BrandPrimaryBlue),
-                        shape = RoundedCornerShape(8.dp)
+                    IconButton(
+                        onClick = { datePickerDialog.show() },
+                        modifier = Modifier.testTag("filter_calendar_icon_button")
                     ) {
-                        Icon(if (isAscending) Icons.Default.ArrowUpward else Icons.Default.ArrowDownward, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text(if (isAscending) "Ascendente ⬆️" else "Descendente ⬇️", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .background(
+                                    color = if (activeDateTarget != null) BrandPrimaryBlue else BrandPrimaryBlue.copy(alpha = 0.1f),
+                                    shape = CircleShape
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.DateRange,
+                                contentDescription = "Filtrar por fecha de subida",
+                                tint = if (activeDateTarget != null) Color.White else BrandPrimaryBlue,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    }
+
+                    IconButton(
+                        onClick = { showFullMapDialog = true },
+                        modifier = Modifier.testTag("filter_map_icon_button")
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .background(
+                                    color = BrandPrimaryBlue.copy(alpha = 0.1f),
+                                    shape = CircleShape
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Map,
+                                contentDescription = "Abrir mapa de pedidos",
+                                tint = BrandPrimaryBlue,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    }
+
+                    IconButton(
+                        onClick = { openBarcodeScannerCamera() },
+                        modifier = Modifier.testTag("filter_barcode_scanner_icon_button")
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .background(
+                                    color = if (barcodeSearchQuery.isNotBlank()) BrandPrimaryBlue else BrandPrimaryBlue.copy(alpha = 0.1f),
+                                    shape = CircleShape
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.QrCodeScanner,
+                                contentDescription = "Escanear código de barras",
+                                tint = if (barcodeSearchQuery.isNotBlank()) Color.White else BrandPrimaryBlue,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    }
+
+                    IconButton(
+                        onClick = {
+                            isAscending = !isAscending
+                            Toast.makeText(
+                                context,
+                                if (isAscending) "Orden ascendente" else "Orden descendente",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        },
+                        modifier = Modifier.testTag("filter_sort_icon_button")
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .background(
+                                    color = BrandPrimaryBlue.copy(alpha = 0.1f),
+                                    shape = CircleShape
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = if (isAscending) Icons.Default.ArrowUpward else Icons.Default.ArrowDownward,
+                                contentDescription = if (isAscending) "Orden ascendente" else "Orden descendente",
+                                tint = BrandPrimaryBlue,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    }
+                }
+
+                if (activeDateTarget != null || barcodeSearchQuery.isNotBlank()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (activeDateTarget != null) {
+                            FilterChip(
+                                selected = true,
+                                onClick = { selectedDateFilter = "" },
+                                label = { Text(activeDateTarget) },
+                                trailingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = "Quitar filtro de fecha",
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                },
+                                modifier = Modifier.testTag("active_date_filter_chip")
+                            )
+                        }
+                        if (barcodeSearchQuery.isNotBlank()) {
+                            FilterChip(
+                                selected = true,
+                                onClick = { barcodeSearchQuery = "" },
+                                label = { Text(barcodeSearchQuery) },
+                                trailingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = "Quitar código escaneado",
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                },
+                                modifier = Modifier.testTag("active_barcode_filter_chip")
+                            )
+                        }
                     }
                 }
             }
@@ -3576,7 +3289,6 @@ fun AddDeliveryModal(
 @Composable
 fun CourierTrackingCrmView(
     deliveries: List<Delivery>,
-    onImportExcel: () -> Unit,
     onStatusChange: (Delivery, String) -> Unit
 ) {
     val context = LocalContext.current
@@ -3706,42 +3418,36 @@ fun CourierTrackingCrmView(
             }
         }
 
-        // ACCIONES RAPIDAS OPERATIVAS CRM
+        // ACCIONES RAPIDAS OPERATIVAS CRM (SOLO EXPORTAR CSV)
         Card(
             modifier = Modifier.fillMaxWidth(),
             colors = CardDefaults.cardColors(containerColor = Color.White),
             shape = RoundedCornerShape(16.dp)
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Acciones Operativas de Campaña", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text("Exportación CSV de Pedidos", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(
+                    "Captura N° de Guía, Nombre Completo y Número de Teléfono de los pedidos seleccionados.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color.Gray
+                )
 
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(
-                        onClick = onImportExcel,
-                        colors = ButtonDefaults.buttonColors(containerColor = BrandPrimaryBlue),
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(Icons.Default.UploadFile, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Importar Excel", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
-                    }
-
-                    Button(
-                        onClick = {
-                            val path = AppNotificationHelper.generateAndDownloadExcelReport(context, deliveries)
-                            if (path.isNotBlank()) {
-                                Toast.makeText(context, "📊 ¡Manifiesto Excel CSV exportado!", Toast.LENGTH_LONG).show()
-                            }
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2E7D32)),
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Exportar CSV", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
-                    }
+                Button(
+                    onClick = {
+                        val path = AppNotificationHelper.generateAndDownloadExcelReport(context, filteredList)
+                        if (path.isNotBlank()) {
+                            Toast.makeText(context, "📊 CSV exportado en Descargas (${filteredList.size} pedidos)", Toast.LENGTH_LONG).show()
+                        } else {
+                            Toast.makeText(context, "No se pudo exportar el archivo CSV.", Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2E7D32)),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Exportar CSV (${filteredList.size} pedidos)", fontWeight = FontWeight.Bold)
                 }
             }
         }

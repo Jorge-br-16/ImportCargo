@@ -259,10 +259,9 @@ object PeruGeocoderHelper {
                         var defaultCenter = POINTS.length > 0 ? [POINTS[0].lat, POINTS[0].lon] : [-9.5, -75.5];
                         var map = L.map('map', { zoomControl: true }).setView(defaultCenter, 12);
 
-                        var primaryTiles = L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
-                            subdomains: 'abcd',
+                        var primaryTiles = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
                             maxZoom: 19,
-                            attribution: '© OpenStreetMap · CARTO'
+                            attribution: '© Esri · OpenStreetMap'
                         });
 
                         var fallbackAdded = false;
@@ -380,10 +379,9 @@ object PeruGeocoderHelper {
                         if (typeof L === 'undefined') return;
                         var map = L.map('map', { zoomControl: true }).setView([POINT_B.lat, POINT_B.lon], 12);
 
-                        var primaryTiles = L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
-                            subdomains: 'abcd',
+                        var primaryTiles = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
                             maxZoom: 19,
-                            attribution: '© OpenStreetMap · CARTO'
+                            attribution: '© Esri · OpenStreetMap'
                         });
                         var fallbackAdded = false;
                         primaryTiles.on('tileerror', function() {
