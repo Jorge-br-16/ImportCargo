@@ -1,0 +1,54 @@
+{
+  "indexes": [
+    {
+      "collectionGroup": "bloques",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "sedeId", "order": "ASCENDING" },
+        { "fieldPath": "fecha", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "bloques",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "campaniaId", "order": "ASCENDING" },
+        { "fieldPath": "fecha", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "bloques",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "repartidoresIds", "arrayConfig": "CONTAINS" },
+        { "fieldPath": "fecha", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "pedidos",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "bloqueId", "order": "ASCENDING" },
+        { "fieldPath": "repartidorId", "order": "ASCENDING" },
+        { "fieldPath": "estadoActual", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "pedidos",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "repartidorId", "order": "ASCENDING" },
+        { "fieldPath": "estadoActual", "order": "ASCENDING" },
+        { "fieldPath": "fechaAsignacion", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "entregas",
+      "queryScope": "COLLECTION_GROUP",
+      "fields": [
+        { "fieldPath": "fechaServidor", "order": "DESCENDING" }
+      ]
+    }
+  ],
+  "fieldOverrides": []
+}

@@ -1,0 +1,29 @@
+# Android / Gradle
+.gradle/
+**/build/
+local.properties
+*.iml
+.idea/
+captures/
+
+# Firebase config y secretos locales
+app/google-services.json
+**/google-services.json
+.firebaserc
+.env
+.env.*
+!.env.example
+*service-account*.json
+*firebase-adminsdk*.json
+debug.keystore
+
+# Firebase Emulator / Node
+.firebase/
+firebase-debug.log
+firebase-debug.*.log
+functions/node_modules/
+functions/lib/
+
+# OS
+.DS_Store
+Thumbs.db

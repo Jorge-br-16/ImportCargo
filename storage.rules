@@ -1,0 +1,35 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function activeUser() {
+      return signedIn()
+        && firestore.exists(/databases/(default)/documents/usuarios/$(request.auth.uid))
+        && firestore.get(/databases/(default)/documents/usuarios/$(request.auth.uid)).data.activo == true;
+    }
+
+    function isSupervisor() {
+      return activeUser() && request.auth.token.rol == 'SUPERVISOR';
+    }
+
+    function assignedCourier(pedidoId) {
+      return activeUser()
+        && firestore.get(/databases/(default)/documents/pedidos/$(pedidoId)).data.repartidorId == request.auth.uid;
+    }
+
+    match /entregas/{pedidoId}/{archivo} {
+      allow read: if isSupervisor() || assignedCourier(pedidoId);
+      allow create, update: if assignedCourier(pedidoId)
+        && request.resource.size <= 5 * 1024 * 1024
+        && request.resource.contentType in ['image/jpeg', 'image/png'];
+      allow delete: if false;
+    }
+
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}
