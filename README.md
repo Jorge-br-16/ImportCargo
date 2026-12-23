@@ -1,37 +1,42 @@
-# 📱 A Import Cargo — Aplicación Android v1.0.0 (`Jorge-br-16`)
+# 📱 A Import Cargo — E & G Express Logistic (`Jorge-br-16/ImportCargo`)
 
-[![Release](https://img.shields.io/badge/Release-v1.0.0-blue.svg)](https://github.com/Jorge-br-16/ProyectoExperiencia/releases/tag/v1.0.0)
+[![Release](https://img.shields.io/badge/Release-v1.0.0-blue.svg)](https://github.com/Jorge-br-16/ImportCargo/releases/tag/v1.0.0)
+[![Repositorio](https://img.shields.io/badge/GitHub-ImportCargo-181717.svg)](https://github.com/Jorge-br-16/ImportCargo)
 [![Android](https://img.shields.io/badge/Android-API%2024%2B-green.svg)](https://developer.android.com)
 [![Firebase](https://img.shields.io/badge/Firebase-Firestore-orange.svg)](https://firebase.google.com)
 
-Aplicación Android Oficial de **A Import Cargo** para **Repartidores de Zona**, **Gestores de Devolución & Canjes** y **Supervisores**.
+Aplicación Android Oficial de **A Import Cargo (E & G Express Logistic)** para **Repartidores de Zona**, **Gestores de Devolución & Canjes** y **Supervisores**.
 
 ---
 
-### 📲 Descarga Directa e Inmediata del APK (Sin Interfaz de GitHub)
+### 📲 Descarga Directa e Inmediata del APK
 
-* **Enlace de Descarga Directa e Inmediata**:  
-  👉 **[AImportCargoApp_v1.0.0.apk](https://raw.githubusercontent.com/Jorge-br-16/ProyectoExperiencia/main/apk/AImportCargoApp_v1.0.0.apk)**
+* **Enlace de Descarga Directa (`ImportCargo`)**:  
+  👉 **[AImportCargoApp_v1.0.0.apk](https://raw.githubusercontent.com/Jorge-br-16/ImportCargo/main/apk/AImportCargoApp_v1.0.0.apk)**
+* **Alternativa desde GitHub Releases**:  
+  📦 **[Ver última versión en Releases](https://github.com/Jorge-br-16/ImportCargo/releases/latest)**
+
+> **Nota:** Para que el enlace directo y el QR descarguen el instalable automáticamente, asegúrate de subir el archivo `AImportCargoApp_v1.0.0.apk` en la carpeta `apk/` de la rama `main` de este repositorio (`Jorge-br-16/ImportCargo`).
 
 ---
 
-### 📱 Código QR Exclusivo para Descargar el APK (Sin Ver Repositorio Ni Código)
+### 📱 Código QR Exclusivo para Descargar el APK
 
-Apunta la cámara de cualquier teléfono celular al siguiente código QR para **descargar directamente el instalable `AImportCargoApp_v1.0.0.apk` en tu celular** sin pasar por ninguna página de GitHub:
+Apunta la cámara de cualquier teléfono celular al siguiente código QR para **descargar directamente el instalable `AImportCargoApp_v1.0.0.apk` en tu celular** desde `Jorge-br-16/ImportCargo`:
 
-![Código QR Descarga Directa APK](https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=https%3A%2F%2Fraw.githubusercontent.com%2FJorge-br-16%2FProyectoExperiencia%2Fmain%2Fapk%2FAImportCargoApp_v1.0.0.apk)
+![Código QR Descarga Directa APK](https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=https%3A%2F%2Fraw.githubusercontent.com%2FJorge-br-16%2FImportCargo%2Fmain%2Fapk%2FAImportCargoApp_v1.0.0.apk)
 
 ---
 
 ## Características Principales
 
 1. **Gestión de Roles**:
-   - 🚚 **REPARTIDOR**: Carga de entregas, cambio de estado (En Ruta, Entregado, Fallida), captura de foto con la cámara, comprobante PDF físico, botones tipo de operación (*Canje*, *Cambio*, *Devolución*, *Entrega Estándar*).
-   - 📦 **DEVOLUCIÓN**: Control de calidad de prendas en almacén, adjuntar DNI y código de prenda, inspección y reingreso automático a stock.
-   - 📊 **SUPERVISOR**: Panel ejecutivo con 4 pestañas (Indicadores, Entregas, Repartidores, CRM Operativo), gráfico de barras regional y filtros por bloque en tiempo real.
+   - 🚚 **REPARTIDOR**: Carga y gestión de entregas (En Ruta, Entregado, Fallida), captura de evidencias con cámara, escáner de código de barras/QR, mapa interactivo por fecha de subida, comprobante PDF físico y tipos de operación (*Canje*, *Cambio*, *Devolución*, *Entrega Estándar*).
+   - 📦 **DEVOLUCIÓN**: Control de calidad de prendas en almacén, logística inversa y exportación de pedidos a CSV con **N° de Guía**, **Nombre Completo** y **Número de Teléfono**.
+   - 📊 **SUPERVISOR**: Dashboard principal con acceso a **Datas Excel** (subida exclusiva de archivos Excel `.xlsx`/`.csv`, filtros por campaña/proveedor/fechas y gestión en **Ver Pedidos** con fotos, entrega, devolución a reparto y registro de motivos), **Entregas** (gráfico de efectividad por regiones y avance interactivo por bloques), **Repartidores** y **CRM Operativo**.
 
 2. **Carga y Parsing de Manifiestos Excel (.xlsx / .csv)**:
-   - Motor OpenXML de descompresión ZIP/XML que lee e importa todos los registros del manifiesto con auto-detección de columnas de guías, destinatarios, teléfonos y direcciones.
+   - Motor OpenXML de descompresión ZIP/XML que lee e importa todos los registros del manifiesto con auto-detección de columnas de guías, destinatarios, DNI, teléfonos y direcciones.
 
 3. **Sincronización Offline y Push Notifications**:
    - Persistencia local Firestore de 100 MiB y alertas en barra de estado Android.
