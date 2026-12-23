@@ -235,6 +235,239 @@ object AppNotificationHelper {
         }
     }
 
+    fun generateAndDownloadCampaignChangesCsv(
+        context: Context,
+        campaignName: String,
+        provider: String,
+        deliveries: List<pe.aimportcargo.app.feature.courier.Delivery>
+    ): String {
+        return try {
+            val sb = StringBuilder()
+            sb.append("\uFEFF")
+            sb.append("NUMERO_GUIA,CAMPANA,PROVEEDOR,ESTADO_ACTUAL,ASIGNADO,CLIENTE,DNI,TELEFONO,DIRECCION,DISTRITO,REGION,BLOQUE,TIPO_OPERACION,MOTIVO_NOTAS,FECHA_SUBIDA\n")
+
+            deliveries.forEach { d ->
+                val assignedLabel = d.asignadoNombre.ifBlank {
+                    if (d.courierUid.isNotBlank()) "Asignado" else "Sin asignar"
+                }
+                val row = listOf(
+                    escapeCsvCell(d.trackingCode),
+                    escapeCsvCell(campaignName),
+                    escapeCsvCell(d.proveedor.ifBlank { provider }),
+                    escapeCsvCell(d.status),
+                    escapeCsvCell(assignedLabel),
+                    escapeCsvCell(d.clientName),
+                    escapeCsvCell(d.dniCliente),
+                    escapeCsvCell(d.phone),
+                    escapeCsvCell(d.address),
+                    escapeCsvCell(d.district),
+                    escapeCsvCell(d.region),
+                    escapeCsvCell(d.block),
+                    escapeCsvCell(d.tipoOperacion),
+                    escapeCsvCell(d.notes),
+                    escapeCsvCell(d.uploadDate)
+                ).joinToString(",")
+                sb.append(row).append("\n")
+            }
+
+            val safeName = campaignName
+                .replace(Regex("[^A-Za-z0-9_-]"), "_")
+                .replace(Regex("_+"), "_")
+                .trim('_')
+                .ifBlank { "Campana" }
+                .take(36)
+
+            val downloadsDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+            if (!downloadsDir.exists()) downloadsDir.mkdirs()
+            val csvFile = File(downloadsDir, "Cambios_${safeName}_${System.currentTimeMillis()}.csv")
+            FileOutputStream(csvFile).use { out ->
+                out.write(sb.toString().toByteArray(Charsets.UTF_8))
+            }
+
+            val csvUri = FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.fileprovider",
+                csvFile
+            )
+            val openCsvIntent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(csvUri, "text/csv")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            val pendingIntent = PendingIntent.getActivity(
+                context,
+                (System.currentTimeMillis() % 10000).toInt(),
+                openCsvIntent,
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+                } else {
+                    PendingIntent.FLAG_UPDATE_CURRENT
+                }
+            )
+
+            try {
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                    ActivityCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+                ) {
+                    val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                    val builder = NotificationCompat.Builder(context, CHANNEL_ID)
+                        .setSmallIcon(R.drawable.ic_app_logo)
+                        .setContentTitle("📊 Cambios Exportados · $campaignName")
+                        .setContentText("${deliveries.size} pedidos exportados en Descargas (${csvFile.name}).")
+                        .setPriority(NotificationCompat.PRIORITY_HIGH)
+                        .setContentIntent(pendingIntent)
+                        .setAutoCancel(true)
+                    notificationManager.notify((System.currentTimeMillis() % 10000).toInt(), builder.build())
+                }
+            } catch (_: Exception) { }
+
+            csvFile.absolutePath
+        } catch (e: Exception) {
+            ""
+        }
+    }
+
+    fun generateAndDownloadCampaignBarcodesPdf(
+        context: Context,
+        campaignName: String,
+        deliveries: List<pe.aimportcargo.app.feature.courier.Delivery>
+    ): String {
+        return try {
+            val pdfDocument = PdfDocument()
+            val pageWidth = 595
+            val pageHeight = 842
+
+            val titlePaint = Paint().apply {
+                color = Color.parseColor("#1E3A8A")
+                textSize = 15f
+                isFakeBoldText = true
+            }
+            val subtitlePaint = Paint().apply {
+                color = Color.DKGRAY
+                textSize = 10f
+            }
+            val metaPaint = Paint().apply {
+                color = Color.parseColor("#475569")
+                textSize = 8.5f
+            }
+            val borderPaint = Paint().apply {
+                color = Color.parseColor("#CBD5E1")
+                style = Paint.Style.STROKE
+                strokeWidth = 1f
+            }
+
+            val codes = deliveries.map { it.trackingCode.trim() }.filter { it.isNotBlank() }.distinct()
+            val deliveryByCode = deliveries.associateBy { it.trackingCode.trim() }
+
+            val cols = 2
+            val marginX = 30f
+            val gapX = 16f
+            val cardWidth = (pageWidth - marginX * 2f - gapX) / cols
+            val cardHeight = 112f
+            val gapY = 12f
+
+            var pageNumber = 1
+            var page = pdfDocument.startPage(PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNumber).create())
+            var canvas = page.canvas
+
+            fun drawPageHeader(pCanvas: android.graphics.Canvas, pageIdx: Int) {
+                pCanvas.drawText("Generador de Códigos para campaña: $campaignName", marginX, 34f, titlePaint)
+                pCanvas.drawText(
+                    "Total guías: ${codes.size} · Hoja $pageIdx",
+                    marginX,
+                    50f,
+                    subtitlePaint
+                )
+            }
+
+            drawPageHeader(canvas, pageNumber)
+            var currentY = 66f
+            var index = 0
+
+            while (index < codes.size) {
+                if (currentY + cardHeight > pageHeight - 28f) {
+                    pdfDocument.finishPage(page)
+                    pageNumber++
+                    page = pdfDocument.startPage(PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNumber).create())
+                    canvas = page.canvas
+                    drawPageHeader(canvas, pageNumber)
+                    currentY = 66f
+                }
+
+                for (col in 0 until cols) {
+                    if (index >= codes.size) break
+                    val code = codes[index]
+                    val order = deliveryByCode[code]
+                    val cardX = marginX + col * (cardWidth + gapX)
+
+                    canvas.drawRect(cardX, currentY, cardX + cardWidth, currentY + cardHeight, borderPaint)
+
+                    val barcodeBmp = pe.aimportcargo.app.core.barcode.Code128BarcodeGenerator.renderBarcodeBitmap(
+                        code = code,
+                        widthPx = 440,
+                        heightPx = 120,
+                        includeText = true
+                    )
+                    val destRect = android.graphics.RectF(
+                        cardX + 10f,
+                        currentY + 8f,
+                        cardX + cardWidth - 10f,
+                        currentY + cardHeight - 24f
+                    )
+                    canvas.drawBitmap(barcodeBmp, null, destRect, null)
+                    barcodeBmp.recycle()
+
+                    val clientLabel = (order?.clientName ?: "").take(28)
+                    val zoneLabel = listOfNotNull(
+                        order?.district?.takeIf { it.isNotBlank() },
+                        order?.region?.takeIf { it.isNotBlank() }
+                    ).joinToString(" · ").take(28)
+                    val footerLine = if (zoneLabel.isNotBlank()) "$clientLabel ($zoneLabel)" else clientLabel
+                    canvas.drawText(footerLine.take(40), cardX + 10f, currentY + cardHeight - 8f, metaPaint)
+
+                    index++
+                }
+                currentY += cardHeight + gapY
+            }
+
+            pdfDocument.finishPage(page)
+
+            val safeName = campaignName
+                .replace(Regex("[^A-Za-z0-9_-]"), "_")
+                .replace(Regex("_+"), "_")
+                .trim('_')
+                .ifBlank { "Campana" }
+                .take(36)
+
+            val downloadsDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+            if (!downloadsDir.exists()) downloadsDir.mkdirs()
+            val pdfFile = File(downloadsDir, "Codigos_Barra_${safeName}_${System.currentTimeMillis()}.pdf")
+            FileOutputStream(pdfFile).use { out ->
+                pdfDocument.writeTo(out)
+            }
+            pdfDocument.close()
+
+            val pdfUri = FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.fileprovider",
+                pdfFile
+            )
+            val openPdfIntent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(pdfUri, "application/pdf")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+
+            try {
+                context.startActivity(openPdfIntent)
+            } catch (_: Exception) { }
+
+            pdfFile.absolutePath
+        } catch (e: Exception) {
+            ""
+        }
+    }
+
     fun generateFallbackEvidenceBitmap(trackingCode: String, clientName: String): String {
         return try {
             val bitmap = Bitmap.createBitmap(600, 400, Bitmap.Config.ARGB_8888)

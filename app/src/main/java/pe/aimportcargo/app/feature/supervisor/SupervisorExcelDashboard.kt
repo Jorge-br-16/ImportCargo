@@ -35,15 +35,18 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Business
 import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.TableChart
@@ -90,6 +93,7 @@ import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import pe.aimportcargo.app.core.excel.ExcelManifestParser
 import pe.aimportcargo.app.core.excel.ParsedExcelRow
+import pe.aimportcargo.app.core.notification.AppNotificationHelper
 import pe.aimportcargo.app.feature.courier.Delivery
 import pe.aimportcargo.app.feature.courier.currentDateString
 import java.text.SimpleDateFormat
@@ -201,7 +205,9 @@ fun getCampaignDeliveries(
 fun SupervisorExcelDashboardView(
     campaigns: List<ExcelCampaign>,
     allDeliveries: List<Delivery>,
-    onVerPedidos: (ExcelCampaign) -> Unit
+    onVerPedidos: (ExcelCampaign) -> Unit,
+    onVerEstadisticas: (ExcelCampaign) -> Unit,
+    onGenerarCodigos: (ExcelCampaign) -> Unit
 ) {
     val context = LocalContext.current
     val db = remember { FirebaseFirestore.getInstance() }
@@ -650,36 +656,109 @@ fun SupervisorExcelDashboardView(
 
                         HorizontalDivider(color = Color(0xFFF1F5F9))
 
-                        Row(
+                        Column(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Button(
-                                onClick = { onVerPedidos(campaign) },
-                                colors = ButtonDefaults.buttonColors(containerColor = IndigoAction),
-                                shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .heightIn(min = 48.dp)
-                                    .testTag("ver_pedidos_button_${campaign.id}")
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Icon(Icons.Default.Visibility, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("Ver Pedidos", fontWeight = FontWeight.Bold)
+                                Button(
+                                    onClick = { onVerPedidos(campaign) },
+                                    colors = ButtonDefaults.buttonColors(containerColor = IndigoAction),
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 48.dp)
+                                        .testTag("ver_pedidos_button_${campaign.id}")
+                                ) {
+                                    Icon(Icons.Default.Visibility, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Ver Pedidos", fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+
+                                Button(
+                                    onClick = { onVerEstadisticas(campaign) },
+                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0D9488)),
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 48.dp)
+                                        .testTag("estadisticas_campana_button_${campaign.id}")
+                                ) {
+                                    Icon(Icons.Default.BarChart, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Estadísticas", fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
                             }
 
-                            OutlinedButton(
-                                onClick = { campaignToDelete = campaign },
-                                border = BorderStroke(1.dp, FailedPillRed.copy(alpha = 0.5f)),
-                                colors = ButtonDefaults.outlinedButtonColors(contentColor = FailedPillRed),
-                                shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier
-                                    .heightIn(min = 48.dp)
-                                    .testTag("eliminar_campana_button_${campaign.id}")
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Icon(Icons.Default.DeleteOutline, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text("Eliminar", fontWeight = FontWeight.SemiBold)
+                                OutlinedButton(
+                                    onClick = {
+                                        val path = AppNotificationHelper.generateAndDownloadCampaignChangesCsv(
+                                            context = context,
+                                            campaignName = campaign.nombreCampana,
+                                            provider = campaign.proveedor,
+                                            deliveries = campDeliveries
+                                        )
+                                        if (path.isNotBlank()) {
+                                            Toast.makeText(
+                                                context,
+                                                "Cambios de '${campaign.nombreCampana}' exportados en Descargas (${campDeliveries.size} pedidos).",
+                                                Toast.LENGTH_LONG
+                                            ).show()
+                                        } else {
+                                            Toast.makeText(context, "No se pudo exportar la campaña.", Toast.LENGTH_SHORT).show()
+                                        }
+                                    },
+                                    border = BorderStroke(1.dp, IndigoAction.copy(alpha = 0.55f)),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = IndigoAction),
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 48.dp)
+                                        .testTag("exportar_campana_button_${campaign.id}")
+                                ) {
+                                    Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Exportar", fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+
+                                OutlinedButton(
+                                    onClick = { onGenerarCodigos(campaign) },
+                                    border = BorderStroke(1.dp, Color(0xFF334155).copy(alpha = 0.5f)),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF1E293B)),
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 48.dp)
+                                        .testTag("generar_codigos_campana_button_${campaign.id}")
+                                ) {
+                                    Icon(Icons.Default.QrCode2, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Códigos", fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+
+                                OutlinedButton(
+                                    onClick = { campaignToDelete = campaign },
+                                    border = BorderStroke(1.dp, FailedPillRed.copy(alpha = 0.5f)),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = FailedPillRed),
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("eliminar_campana_button_${campaign.id}")
+                                ) {
+                                    Icon(Icons.Default.DeleteOutline, contentDescription = "Eliminar campaña", modifier = Modifier.size(18.dp))
+                                }
                             }
                         }
                     }
@@ -870,12 +949,17 @@ fun SupervisorCampaignOrdersView(
 
     var searchQuery by remember { mutableStateOf("") }
     var selectedStatusChip by remember { mutableStateOf("Todos") }
+    var selectedZoneFilter by remember { mutableStateOf("Todas") }
 
     var photosModalDelivery by remember { mutableStateOf<Delivery?>(null) }
     var motiveModalDelivery by remember { mutableStateOf<Delivery?>(null) }
     var motiveInput by remember { mutableStateOf("") }
 
-    val filteredOrders = remember(deliveries, searchQuery, selectedStatusChip) {
+    val ucayaliCount = remember(deliveries) { deliveries.count { matchesOrderZoneFilter(it, "Ucayali") } }
+    val huanucoCount = remember(deliveries) { deliveries.count { matchesOrderZoneFilter(it, "Huánuco") } }
+    val tingoCount = remember(deliveries) { deliveries.count { matchesOrderZoneFilter(it, "Tingo María") } }
+
+    val filteredOrders = remember(deliveries, searchQuery, selectedStatusChip, selectedZoneFilter) {
         deliveries.filter { d ->
             val matchesQuery = searchQuery.isBlank() ||
                 d.trackingCode.contains(searchQuery, ignoreCase = true) ||
@@ -889,7 +973,10 @@ fun SupervisorCampaignOrdersView(
                 "Fallido" -> d.status == "Fallida" || d.status == "Devolucion"
                 else -> true
             }
-            matchesQuery && matchesChip
+
+            val matchesZone = matchesOrderZoneFilter(d, selectedZoneFilter)
+
+            matchesQuery && matchesChip && matchesZone
         }
     }
 
@@ -936,6 +1023,33 @@ fun SupervisorCampaignOrdersView(
                             color = SlateMuted
                         )
                     }
+                    IconButton(
+                        onClick = {
+                            val listToExport = if (selectedZoneFilter == "Todas") deliveries else filteredOrders
+                            val path = AppNotificationHelper.generateAndDownloadCampaignChangesCsv(
+                                context = context,
+                                campaignName = campaign.nombreCampana,
+                                provider = campaign.proveedor,
+                                deliveries = listToExport
+                            )
+                            if (path.isNotBlank()) {
+                                Toast.makeText(
+                                    context,
+                                    "Cambios exportados (${listToExport.size} pedidos) en Descargas.",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            } else {
+                                Toast.makeText(context, "Error al exportar CSV.", Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        modifier = Modifier.testTag("orders_export_changes_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Download,
+                            contentDescription = "Exportar cambios de esta campaña",
+                            tint = IndigoAction
+                        )
+                    }
                 }
 
                 OutlinedTextField(
@@ -959,6 +1073,37 @@ fun SupervisorCampaignOrdersView(
                             onClick = { selectedStatusChip = chipLabel },
                             label = { Text(chipLabel, fontWeight = FontWeight.SemiBold) }
                         )
+                    }
+                }
+
+                // FILTRO POR ZONA / DATA: UCAYALI, HUÁNUCO Y TINGO MARÍA
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = "Filtrar por Zona (Data):",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = SlateMuted
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        val zoneChips = listOf(
+                            "Todas" to "Todas ($total)",
+                            "Ucayali" to "Ucayali ($ucayaliCount)",
+                            "Huánuco" to "Huánuco ($huanucoCount)",
+                            "Tingo María" to "Tingo María ($tingoCount)"
+                        )
+                        zoneChips.forEach { (zoneKey, zoneLabel) ->
+                            FilterChip(
+                                selected = selectedZoneFilter == zoneKey,
+                                onClick = { selectedZoneFilter = zoneKey },
+                                label = { Text(zoneLabel, fontWeight = FontWeight.SemiBold) },
+                                modifier = Modifier.testTag("zone_filter_chip_${zoneKey.lowercase().replace(" ", "_")}")
+                            )
+                        }
                     }
                 }
             }

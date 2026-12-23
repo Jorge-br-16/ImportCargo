@@ -148,6 +148,8 @@ fun SupervisorHomeScreen(
     val allDeliveries = remember { mutableStateListOf<Delivery>() }
     val storedCampaigns = remember { mutableStateListOf<ExcelCampaign>() }
     var selectedCampaignForOrders by remember { mutableStateOf<ExcelCampaign?>(null) }
+    var selectedCampaignForStats by remember { mutableStateOf<ExcelCampaign?>(null) }
+    var selectedCampaignForBarcodes by remember { mutableStateOf<ExcelCampaign?>(null) }
     val registeredUsers = remember { mutableStateListOf<UserProfile>() }
     val notifiedDeliveryIds = remember { mutableSetOf<String>() }
     var isInitialLoad by remember { mutableStateOf(true) }
@@ -314,7 +316,11 @@ fun SupervisorHomeScreen(
     val supervisorDisplayName = currentUser?.displayName?.takeIf { it.isNotBlank() }
         ?: adminEmail.substringBefore("@").replaceFirstChar { it.uppercase() }
 
-    BackHandler(enabled = selectedTab != 0 && selectedCampaignForOrders == null) {
+    val hasCampaignSubScreen = selectedCampaignForOrders != null ||
+        selectedCampaignForStats != null ||
+        selectedCampaignForBarcodes != null
+
+    BackHandler(enabled = selectedTab != 0 && !hasCampaignSubScreen) {
         selectedTab = 0
     }
 
@@ -365,6 +371,8 @@ fun SupervisorHomeScreen(
                             onClick = {
                                 selectedTab = 0
                                 selectedCampaignForOrders = null
+                                selectedCampaignForStats = null
+                                selectedCampaignForBarcodes = null
                                 coroutineScope.launch { drawerState.close() }
                             },
                             modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
@@ -378,6 +386,8 @@ fun SupervisorHomeScreen(
                             onClick = {
                                 selectedTab = 1
                                 selectedCampaignForOrders = null
+                                selectedCampaignForStats = null
+                                selectedCampaignForBarcodes = null
                                 coroutineScope.launch { drawerState.close() }
                             },
                             modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
@@ -391,6 +401,8 @@ fun SupervisorHomeScreen(
                             onClick = {
                                 selectedTab = 2
                                 selectedCampaignForOrders = null
+                                selectedCampaignForStats = null
+                                selectedCampaignForBarcodes = null
                                 coroutineScope.launch { drawerState.close() }
                             },
                             modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
@@ -404,6 +416,8 @@ fun SupervisorHomeScreen(
                             onClick = {
                                 selectedTab = 3
                                 selectedCampaignForOrders = null
+                                selectedCampaignForStats = null
+                                selectedCampaignForBarcodes = null
                                 coroutineScope.launch { drawerState.close() }
                             },
                             modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
@@ -417,6 +431,8 @@ fun SupervisorHomeScreen(
                             onClick = {
                                 selectedTab = 4
                                 selectedCampaignForOrders = null
+                                selectedCampaignForStats = null
+                                selectedCampaignForBarcodes = null
                                 coroutineScope.launch { drawerState.close() }
                             },
                             modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
@@ -507,6 +523,8 @@ fun SupervisorHomeScreen(
                             onClick = {
                                 selectedTab = 0
                                 selectedCampaignForOrders = null
+                                selectedCampaignForStats = null
+                                selectedCampaignForBarcodes = null
                             },
                             text = { Text("Inicio", fontWeight = FontWeight.Bold) }
                         )
@@ -515,6 +533,8 @@ fun SupervisorHomeScreen(
                             onClick = {
                                 selectedTab = 1
                                 selectedCampaignForOrders = null
+                                selectedCampaignForStats = null
+                                selectedCampaignForBarcodes = null
                             },
                             text = { Text("Datas Excel", fontWeight = FontWeight.Bold) }
                         )
@@ -523,6 +543,8 @@ fun SupervisorHomeScreen(
                             onClick = {
                                 selectedTab = 2
                                 selectedCampaignForOrders = null
+                                selectedCampaignForStats = null
+                                selectedCampaignForBarcodes = null
                             },
                             text = { Text("Entregas", fontWeight = FontWeight.Bold) }
                         )
@@ -531,6 +553,8 @@ fun SupervisorHomeScreen(
                             onClick = {
                                 selectedTab = 3
                                 selectedCampaignForOrders = null
+                                selectedCampaignForStats = null
+                                selectedCampaignForBarcodes = null
                             },
                             text = { Text("Repartidores", fontWeight = FontWeight.Bold) }
                         )
@@ -539,6 +563,8 @@ fun SupervisorHomeScreen(
                             onClick = {
                                 selectedTab = 4
                                 selectedCampaignForOrders = null
+                                selectedCampaignForStats = null
+                                selectedCampaignForBarcodes = null
                             },
                             text = { Text("CRM Operativo", fontWeight = FontWeight.Bold) }
                         )
@@ -561,24 +587,59 @@ fun SupervisorHomeScreen(
                             couriersCount = registeredUsers.size,
                             onOpenModule = { targetTab ->
                                 selectedCampaignForOrders = null
+                                selectedCampaignForStats = null
+                                selectedCampaignForBarcodes = null
                                 selectedTab = targetTab
                             }
                         )
                     } else if (selectedTab == 1) {
-                        val activeCampaign = selectedCampaignForOrders
-                        if (activeCampaign != null) {
-                            SupervisorCampaignOrdersView(
-                                campaign = activeCampaign,
-                                deliveries = getCampaignDeliveries(activeCampaign, allDeliveries),
-                                onBack = { selectedCampaignForOrders = null },
-                                onOpenMap = onOpenMap
-                            )
-                        } else {
-                            SupervisorExcelDashboardView(
-                                campaigns = combinedCampaigns,
-                                allDeliveries = allDeliveries,
-                                onVerPedidos = { camp -> selectedCampaignForOrders = camp }
-                            )
+                        val activeOrdersCampaign = selectedCampaignForOrders
+                        val activeStatsCampaign = selectedCampaignForStats
+                        val activeBarcodesCampaign = selectedCampaignForBarcodes
+                        when {
+                            activeOrdersCampaign != null -> {
+                                SupervisorCampaignOrdersView(
+                                    campaign = activeOrdersCampaign,
+                                    deliveries = getCampaignDeliveries(activeOrdersCampaign, allDeliveries),
+                                    onBack = { selectedCampaignForOrders = null },
+                                    onOpenMap = onOpenMap
+                                )
+                            }
+                            activeStatsCampaign != null -> {
+                                SupervisorCampaignStatsScreen(
+                                    campaign = activeStatsCampaign,
+                                    deliveries = getCampaignDeliveries(activeStatsCampaign, allDeliveries),
+                                    onBack = { selectedCampaignForStats = null }
+                                )
+                            }
+                            activeBarcodesCampaign != null -> {
+                                SupervisorCampaignBarcodesScreen(
+                                    campaign = activeBarcodesCampaign,
+                                    deliveries = getCampaignDeliveries(activeBarcodesCampaign, allDeliveries),
+                                    onBack = { selectedCampaignForBarcodes = null }
+                                )
+                            }
+                            else -> {
+                                SupervisorExcelDashboardView(
+                                    campaigns = combinedCampaigns,
+                                    allDeliveries = allDeliveries,
+                                    onVerPedidos = { camp ->
+                                        selectedCampaignForStats = null
+                                        selectedCampaignForBarcodes = null
+                                        selectedCampaignForOrders = camp
+                                    },
+                                    onVerEstadisticas = { camp ->
+                                        selectedCampaignForOrders = null
+                                        selectedCampaignForBarcodes = null
+                                        selectedCampaignForStats = camp
+                                    },
+                                    onGenerarCodigos = { camp ->
+                                        selectedCampaignForOrders = null
+                                        selectedCampaignForStats = null
+                                        selectedCampaignForBarcodes = camp
+                                    }
+                                )
+                            }
                         }
                     } else {
                         LazyColumn(
