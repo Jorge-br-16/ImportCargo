@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -20,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -96,8 +98,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.google.firebase.auth.FirebaseAuth
@@ -133,7 +137,7 @@ fun SupervisorHomeScreen(
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val coroutineScope = rememberCoroutineScope()
 
-    var selectedTab by remember { mutableIntStateOf(0) } // 0 = Datas Excel, 1 = Indicadores, 2 = Entregas, 3 = Repartidores, 4 = CRM Operativo
+    var selectedTab by remember { mutableIntStateOf(0) } // 0 = Inicio (Dashboard), 1 = Datas Excel, 2 = Entregas, 3 = Repartidores, 4 = CRM Operativo
     var searchQuery by remember { mutableStateOf("") }
     var selectedRegionFilter by remember { mutableStateOf("Todas") }
     var selectedBlockFilter by remember { mutableStateOf("Todos") } // Todos, Bloque 1, Bloque 2, Bloque 3
@@ -307,6 +311,13 @@ fun SupervisorHomeScreen(
     val regPending = regionFilteredList.count { it.status == "Pendiente" || it.status == "En Ruta" }
     val regPct = if (regTotal > 0) (regDone * 100) / regTotal else 0
 
+    val supervisorDisplayName = currentUser?.displayName?.takeIf { it.isNotBlank() }
+        ?: adminEmail.substringBefore("@").replaceFirstChar { it.uppercase() }
+
+    BackHandler(enabled = selectedTab != 0 && selectedCampaignForOrders == null) {
+        selectedTab = 0
+    }
+
     ModalNavigationDrawer(
         drawerState = drawerState,
         drawerContent = {
@@ -348,9 +359,9 @@ fun SupervisorHomeScreen(
                 LazyColumn(modifier = Modifier.padding(vertical = 8.dp)) {
                     item {
                         NavigationDrawerItem(
-                            label = { Text("Datas Excel (${combinedCampaigns.size})", fontWeight = FontWeight.SemiBold) },
+                            label = { Text("Inicio / Dashboard", fontWeight = FontWeight.SemiBold) },
                             selected = selectedTab == 0,
-                            icon = { Icon(Icons.Default.TableChart, contentDescription = null, tint = AdminPrimaryBlue) },
+                            icon = { Icon(Icons.Default.Home, contentDescription = null, tint = AdminPrimaryBlue) },
                             onClick = {
                                 selectedTab = 0
                                 selectedCampaignForOrders = null
@@ -361,9 +372,9 @@ fun SupervisorHomeScreen(
                     }
                     item {
                         NavigationDrawerItem(
-                            label = { Text("Indicadores & Gráficos", fontWeight = FontWeight.SemiBold) },
+                            label = { Text("Datas Excel (${combinedCampaigns.size})", fontWeight = FontWeight.SemiBold) },
                             selected = selectedTab == 1,
-                            icon = { Icon(Icons.Default.Home, contentDescription = null, tint = AdminPrimaryBlue) },
+                            icon = { Icon(Icons.Default.TableChart, contentDescription = null, tint = AdminPrimaryBlue) },
                             onClick = {
                                 selectedTab = 1
                                 selectedCampaignForOrders = null
@@ -497,7 +508,7 @@ fun SupervisorHomeScreen(
                                 selectedTab = 0
                                 selectedCampaignForOrders = null
                             },
-                            text = { Text("Datas Excel", fontWeight = FontWeight.Bold) }
+                            text = { Text("Inicio", fontWeight = FontWeight.Bold) }
                         )
                         Tab(
                             selected = selectedTab == 1,
@@ -505,7 +516,7 @@ fun SupervisorHomeScreen(
                                 selectedTab = 1
                                 selectedCampaignForOrders = null
                             },
-                            text = { Text("Indicadores", fontWeight = FontWeight.Bold) }
+                            text = { Text("Datas Excel", fontWeight = FontWeight.Bold) }
                         )
                         Tab(
                             selected = selectedTab == 2,
@@ -534,6 +545,26 @@ fun SupervisorHomeScreen(
                     }
 
                     if (selectedTab == 0) {
+                        val allTotal = allDeliveries.size
+                        val allDone = allDeliveries.count { it.status == "Entregado" }
+                        val allFailed = allDeliveries.count { it.status == "Fallida" }
+                        val allPending = allDeliveries.count { it.status == "Pendiente" || it.status == "En Ruta" }
+                        val allPct = if (allTotal > 0) (allDone * 100) / allTotal else 0
+                        SupervisorDashboardView(
+                            supervisorName = supervisorDisplayName,
+                            campaignsCount = combinedCampaigns.size,
+                            deliveriesCount = allTotal,
+                            deliveredCount = allDone,
+                            failedCount = allFailed,
+                            pendingCount = allPending,
+                            overallPercent = allPct,
+                            couriersCount = registeredUsers.size,
+                            onOpenModule = { targetTab ->
+                                selectedCampaignForOrders = null
+                                selectedTab = targetTab
+                            }
+                        )
+                    } else if (selectedTab == 1) {
                         val activeCampaign = selectedCampaignForOrders
                         if (activeCampaign != null) {
                             SupervisorCampaignOrdersView(
@@ -556,64 +587,12 @@ fun SupervisorHomeScreen(
                                 .padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(16.dp)
                         ) {
-                            if (selectedTab == 1) {
-                            // RESUMEN EFECTIVIDAD GENERAL
-                            item {
-                                Card(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    colors = CardDefaults.cardColors(containerColor = Color.White),
-                                    shape = RoundedCornerShape(16.dp),
-                                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-                                ) {
-                                    Column(
-                                        modifier = Modifier.padding(20.dp),
-                                        horizontalAlignment = Alignment.CenterHorizontally
-                                    ) {
-                                        Text(
-                                            text = "Efectividad General de Flota",
-                                            style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.Bold,
-                                            textAlign = TextAlign.Center,
-                                            color = Color(0xFF1F1F1F)
-                                        )
-                                        Spacer(Modifier.height(4.dp))
-                                        Text(
-                                            text = "$regDone de $regTotal entregados ($regPct%)",
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            textAlign = TextAlign.Center,
-                                            color = Color(0xFF666666)
-                                        )
-                                        Spacer(Modifier.height(14.dp))
-                                        LinearProgressIndicator(
-                                            progress = { if (regTotal > 0) regDone.toFloat() / regTotal else 0f },
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(10.dp)
-                                                .clip(RoundedCornerShape(5.dp)),
-                                            color = AdminPrimaryBlue,
-                                            trackColor = AdminLightBg
-                                        )
-                                        Spacer(Modifier.height(16.dp))
-
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceAround,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            AdminMetricBadge(label = "Entregados", count = regDone, color = Color(0xFF2E7D32), icon = Icons.Default.CheckCircle)
-                                            AdminMetricBadge(label = "Fallidas", count = regFailed, color = Color(0xFFC62828), icon = Icons.Default.Cancel)
-                                            AdminMetricBadge(label = "Pendientes", count = regPending, color = Color(0xFFEF6C00), icon = Icons.Default.LocalShipping)
-                                        }
-                                    }
-                                }
-                            }
-
-                            // 📊 GRÁFICO DE BARRAS DE EFECTIVIDAD POR REGIONES SOLICITADO
+                            if (selectedTab == 2) {
+                            // TAB 2: ENTREGAS (GRÁFICO POR REGIONES + AVANCE POR BLOQUES + FILTROS Y LISTADO)
                             item {
                                 RegionBarChart(deliveries = allDeliveries)
                             }
 
-                            // BLOQUES DE PEDIDOS INTERACTIVOS (FILTRAR AL PRESIONAR)
                             item {
                                 Text(
                                     text = "📊 Avance por Bloques de Pedidos (Haz clic para filtrar)",
@@ -662,61 +641,6 @@ fun SupervisorHomeScreen(
                             }
 
                             item {
-                                Text(
-                                    text = "🚚 Actividad Reciente (${if (selectedBlockFilter != "Todos") selectedBlockFilter else if (selectedRegionFilter != "Todas") selectedRegionFilter else "Todas"})",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF1F1F1F)
-                                )
-                            }
-
-                            if (blockAndRegionFilteredList.isEmpty()) {
-                                item {
-                                    Card(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        colors = CardDefaults.cardColors(containerColor = Color.White),
-                                        shape = RoundedCornerShape(16.dp)
-                                    ) {
-                                        Column(
-                                            modifier = Modifier.padding(24.dp),
-                                            horizontalAlignment = Alignment.CenterHorizontally
-                                        ) {
-                                            Text("No hay entregas registradas para este filtro.", fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-                                            Spacer(Modifier.height(4.dp))
-                                            Text(
-                                                "Los pedidos asignados aparecerán aquí.",
-                                                style = MaterialTheme.typography.bodySmall,
-                                                textAlign = TextAlign.Center,
-                                                color = Color.Gray
-                                            )
-                                        }
-                                    }
-                                }
-                            } else {
-                                // RENDERIZADO EN 2 COLUMNAS DE ENTREGAS
-                                items(blockAndRegionFilteredList.chunked(2)) { pair ->
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                    ) {
-                                        pair.forEach { delivery ->
-                                            AdminDeliveryCardCompact(
-                                                delivery = delivery,
-                                                modifier = Modifier.weight(1f),
-                                                onOpenMap = {
-                                                    onOpenMap(delivery.trackingCode, delivery.clientName, delivery.address, delivery.district, delivery.status, delivery.originAddress)
-                                                }
-                                            )
-                                        }
-                                        if (pair.size == 1) {
-                                            Spacer(modifier = Modifier.weight(1f))
-                                        }
-                                    }
-                                }
-                            }
-                        } else if (selectedTab == 2) {
-                            // TAB 1: BÚSQUEDA Y CONTROL CON COMBOBOX DE REGIÓN
-                            item {
                                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                     // COMBOBOX DE REGIÓN SOLICITADO
                                     ExposedDropdownMenuBox(
@@ -756,6 +680,14 @@ fun SupervisorHomeScreen(
                                         shape = RoundedCornerShape(12.dp),
                                         singleLine = true
                                     )
+
+                                    if (selectedBlockFilter != "Todos") {
+                                        FilterChip(
+                                            selected = true,
+                                            onClick = { selectedBlockFilter = "Todos" },
+                                            label = { Text("Filtro activo: $selectedBlockFilter (toca para ver todos)") }
+                                        )
+                                    }
                                 }
                             }
 
@@ -1227,26 +1159,287 @@ fun CrmTicketCardCompact(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (isIncidencia) {
-                    IconButton(
-                        onClick = onReassign,
-                        modifier = Modifier
-                            .size(34.dp)
-                            .background(AdminPrimaryBlue, CircleShape)
-                    ) {
-                        Icon(Icons.Default.Refresh, contentDescription = "Reasignar Caso", tint = Color.White, modifier = Modifier.size(18.dp))
+                    IconButton(onClick = onReassign) {
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .background(AdminPrimaryBlue, CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Default.Refresh, contentDescription = "Reasignar Caso", tint = Color.White, modifier = Modifier.size(18.dp))
+                        }
                     }
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(4.dp))
                 }
 
-                IconButton(
-                    onClick = onWhatsApp,
-                    modifier = Modifier
-                        .size(34.dp)
-                        .background(Color(0xFF25D366), CircleShape)
-                ) {
-                    Icon(Icons.Default.QuestionAnswer, contentDescription = "WhatsApp CRM", tint = Color.White, modifier = Modifier.size(18.dp))
+                IconButton(onClick = onWhatsApp) {
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .background(Color(0xFF25D366), CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Default.QuestionAnswer, contentDescription = "WhatsApp CRM", tint = Color.White, modifier = Modifier.size(18.dp))
+                    }
                 }
             }
         }
     }
 }
+
+// -----------------------------------------------------------------------
+// DASHBOARD PRINCIPAL DEL SUPERVISOR CON TODOS LOS MÓDULOS ACTUALES
+// -----------------------------------------------------------------------
+@Composable
+fun SupervisorDashboardView(
+    supervisorName: String,
+    campaignsCount: Int,
+    deliveriesCount: Int,
+    deliveredCount: Int,
+    failedCount: Int,
+    pendingCount: Int,
+    overallPercent: Int,
+    couriersCount: Int,
+    onOpenModule: (Int) -> Unit
+) {
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        // TARJETA EJECUTIVA DE BIENVENIDA + RESUMEN OPERATIVO
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = Color.White),
+                shape = RoundedCornerShape(20.dp),
+                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+            ) {
+                Column(
+                    modifier = Modifier.padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(56.dp)
+                                .background(AdminPrimaryBlue.copy(alpha = 0.12f), CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                Icons.Default.Shield,
+                                contentDescription = null,
+                                tint = AdminPrimaryBlue,
+                                modifier = Modifier.size(30.dp)
+                            )
+                        }
+                        Spacer(Modifier.width(14.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "¡Hola, $supervisorName!",
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF0F172A)
+                            )
+                            Text(
+                                text = "Panel Principal · Supervisor de Flota",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color(0xFF64748B)
+                            )
+                        }
+                    }
+
+                    HorizontalDivider(color = Color(0xFFF1F5F9))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Avance General de Flota",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color(0xFF334155)
+                        )
+                        Text(
+                            text = "$deliveredCount de $deliveriesCount entregados ($overallPercent%)",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Bold,
+                            color = AdminPrimaryBlue
+                        )
+                    }
+
+                    LinearProgressIndicator(
+                        progress = { if (deliveriesCount > 0) deliveredCount.toFloat() / deliveriesCount else 0f },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(8.dp)
+                            .clip(RoundedCornerShape(4.dp)),
+                        color = AdminPrimaryBlue,
+                        trackColor = AdminLightBg
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceAround,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        AdminMetricBadge(label = "Entregados", count = deliveredCount, color = Color(0xFF2E7D32), icon = Icons.Default.CheckCircle)
+                        AdminMetricBadge(label = "Fallidas", count = failedCount, color = Color(0xFFC62828), icon = Icons.Default.Cancel)
+                        AdminMetricBadge(label = "Pendientes", count = pendingCount, color = Color(0xFFEF6C00), icon = Icons.Default.LocalShipping)
+                    }
+                }
+            }
+        }
+
+        item {
+            Text(
+                text = "Módulos de Gestión del Supervisor",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = Color(0xFF1E293B)
+            )
+        }
+
+        // FILA 1 DE MÓDULOS: DATAS EXCEL + ENTREGAS
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                SupervisorDashboardModuleCard(
+                    title = "Datas Excel",
+                    countText = "$campaignsCount campañas",
+                    subtitle = "Subir Excel y ver pedidos",
+                    icon = Icons.Default.TableChart,
+                    iconColor = Color(0xFF1E3A8A),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("dashboard_module_datas_excel"),
+                    onOpenClick = { onOpenModule(1) }
+                )
+
+                SupervisorDashboardModuleCard(
+                    title = "Entregas",
+                    countText = "$deliveriesCount pedidos",
+                    subtitle = "Regiones, bloques y mapa",
+                    icon = Icons.Default.LocalShipping,
+                    iconColor = Color(0xFF2E7D32),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("dashboard_module_entregas"),
+                    onOpenClick = { onOpenModule(2) }
+                )
+            }
+        }
+
+        // FILA 2 DE MÓDULOS: REPARTIDORES + CRM OPERATIVO
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                SupervisorDashboardModuleCard(
+                    title = "Repartidores",
+                    countText = "$couriersCount usuarios",
+                    subtitle = "Flota y roles activos",
+                    icon = Icons.Default.Person,
+                    iconColor = Color(0xFF0288D1),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("dashboard_module_repartidores"),
+                    onOpenClick = { onOpenModule(3) }
+                )
+
+                SupervisorDashboardModuleCard(
+                    title = "CRM Operativo",
+                    countText = "$deliveriesCount casos",
+                    subtitle = "Incidencias y WhatsApp",
+                    icon = Icons.Default.ContactPhone,
+                    iconColor = Color(0xFFE65100),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("dashboard_module_crm"),
+                    onOpenClick = { onOpenModule(4) }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun SupervisorDashboardModuleCard(
+    title: String,
+    countText: String,
+    subtitle: String,
+    icon: ImageVector,
+    iconColor: Color,
+    modifier: Modifier = Modifier,
+    onOpenClick: () -> Unit
+) {
+    Card(
+        onClick = onOpenClick,
+        modifier = modifier,
+        colors = CardDefaults.cardColors(containerColor = Color.White),
+        shape = RoundedCornerShape(16.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(54.dp)
+                    .background(iconColor.copy(alpha = 0.12f), CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(icon, contentDescription = null, tint = iconColor, modifier = Modifier.size(30.dp))
+            }
+
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = Color(0xFF0F172A),
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+
+            Text(
+                text = countText,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = iconColor,
+                textAlign = TextAlign.Center
+            )
+
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = Color(0xFF64748B),
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+
+            Button(
+                onClick = onOpenClick,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp),
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = AdminPrimaryBlue)
+            ) {
+                Text("Ingresar", fontWeight = FontWeight.Bold, color = Color.White)
+            }
+        }
+    }
+}
+
