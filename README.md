@@ -1,6 +1,6 @@
 # 📱 A Import Cargo — E & G Express Logistic (`Jorge-br-16/ImportCargo`)
 
-[![Release](https://img.shields.io/badge/Release-v1.0.0-blue.svg)](https://github.com/Jorge-br-16/ImportCargo/releases/tag/v1.0.0)
+[![Release](https://img.shields.io/badge/Release-v1.0.0-blue.svg)](https://github.com/Jorge-br-16/ImportCargo/releases)
 [![Repositorio](https://img.shields.io/badge/GitHub-ImportCargo-181717.svg)](https://github.com/Jorge-br-16/ImportCargo)
 [![Android](https://img.shields.io/badge/Android-API%2024%2B-green.svg)](https://developer.android.com)
 [![Firebase](https://img.shields.io/badge/Firebase-Firestore-orange.svg)](https://firebase.google.com)
@@ -14,9 +14,11 @@ Aplicación Android Oficial de **A Import Cargo (E & G Express Logistic)** para 
 * **Enlace de Descarga Directa (`ImportCargo`)**:  
   👉 **[AImportCargoApp_v1.0.0.apk](https://raw.githubusercontent.com/Jorge-br-16/ImportCargo/main/apk/AImportCargoApp_v1.0.0.apk)**
 * **Alternativa desde GitHub Releases**:  
-  📦 **[Ver última versión en Releases](https://github.com/Jorge-br-16/ImportCargo/releases/latest)**
+  📦 **[Ver última versión en Releases](https://github.com/Jorge-br-16/ImportCargo/releases)**
 
-> **Nota:** Para que el enlace directo y el QR descarguen el instalable automáticamente, asegúrate de subir el archivo `AImportCargoApp_v1.0.0.apk` en la carpeta `apk/` de la rama `main` de este repositorio (`Jorge-br-16/ImportCargo`).
+> **Importante (para evitar error `404: Not Found`):**  
+> 1. El repositorio `Jorge-br-16/ImportCargo` debe estar en modo **Public** (si es privado, GitHub bloquea el QR y el enlace directo con error 404).  
+> 2. Debes generar el APK y subirlo exactamente en la ruta `apk/AImportCargoApp_v1.0.0.apk` dentro de la rama `main`.
 
 ---
 
