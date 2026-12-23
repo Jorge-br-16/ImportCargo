@@ -11,14 +11,8 @@ Aplicación Android Oficial de **A Import Cargo (E & G Express Logistic)** para 
 
 ### 📲 Descarga Directa e Inmediata del APK
 
-* **Enlace de Descarga Directa (`ImportCargo`)**:  
+* **Enlace de Descarga Directa e Inmediata**:  
   👉 **[AImportCargoApp_v1.0.0.apk](https://raw.githubusercontent.com/Jorge-br-16/ImportCargo/main/apk/AImportCargoApp_v1.0.0.apk)**
-* **Alternativa desde GitHub Releases**:  
-  📦 **[Ver última versión en Releases](https://github.com/Jorge-br-16/ImportCargo/releases)**
-
-> **Importante (para evitar error `404: Not Found`):**  
-> 1. El repositorio `Jorge-br-16/ImportCargo` debe estar en modo **Public** (si es privado, GitHub bloquea el QR y el enlace directo con error 404).  
-> 2. Debes generar el APK y subirlo exactamente en la ruta `apk/AImportCargoApp_v1.0.0.apk` dentro de la rama `main`.
 
 ---
 
