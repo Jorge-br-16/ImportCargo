@@ -363,6 +363,61 @@ fun LoginScreen(
                         )
                     }
 
+                    if (!FirebaseBootstrap.isConfigured()) {
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 8.dp)
+                        ) {
+                            Column(modifier = Modifier.padding(14.dp)) {
+                                Text(
+                                    text = "⚠️ Falta app/google-services.json en el proyecto",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onErrorContainer
+                                )
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    text = "Súbelo en la carpeta app/ para iniciar sesión con tu cuenta real de Firebase, o ingresa abajo en Modo Demo para probar la app sin Firebase.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onErrorContainer
+                                )
+                                Spacer(Modifier.height(10.dp))
+                                Button(
+                                    onClick = {
+                                        errorMessage = null
+                                        if (selectedRole == "SUPERVISOR") {
+                                            val cleanCode = supervisorCode.trim().uppercase()
+                                            if (cleanCode != "SUPERVISOR2026" && cleanCode != "9988") {
+                                                errorMessage = "❌ Clave de supervisor incorrecta. Ingrese la clave autorizada: SUPERVISOR2026"
+                                                return@Button
+                                            }
+                                        }
+                                        pendingRole = when (selectedRole) {
+                                            "SUPERVISOR" -> "supervisor"
+                                            "DEVOLUCION" -> "devolucion"
+                                            else -> "courier"
+                                        }
+                                        showTruckLoadingScreen = true
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                                        containerColor = MaterialTheme.colorScheme.primary
+                                    )
+                                ) {
+                                    Text("🚀 Ingresar en Modo Demo (Prueba Offline)")
+                                }
+                                TextButton(
+                                    onClick = onNavigateToSetup,
+                                    modifier = Modifier.align(Alignment.CenterHorizontally)
+                                ) {
+                                    Text("Ver guía de configuración Firebase", color = MaterialTheme.colorScheme.onErrorContainer)
+                                }
+                            }
+                        }
+                    }
+
                     if (errorMessage != null) {
                         Text(
                             text = errorMessage!!,
@@ -370,11 +425,6 @@ fun LoginScreen(
                             style = MaterialTheme.typography.bodySmall,
                             fontWeight = FontWeight.Bold
                         )
-                        if (!FirebaseBootstrap.isConfigured()) {
-                            TextButton(onClick = onNavigateToSetup) {
-                                Text("Ver guía de configuración Firebase")
-                            }
-                        }
                     }
 
                     if (successMessage != null) {
@@ -413,7 +463,7 @@ fun LoginScreen(
                             }
 
                             if (!FirebaseBootstrap.isConfigured()) {
-                                errorMessage = "⚠️ Falta app/google-services.json en el proyecto. Súbelo en la carpeta app/ para iniciar sesión con tu cuenta de Firebase."
+                                errorMessage = "⚠️ Falta app/google-services.json en el proyecto. Súbelo en la carpeta app/ o presiona 'Ingresar en Modo Demo'."
                                 return@Button
                             }
 

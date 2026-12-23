@@ -28,19 +28,28 @@ android {
     }
 
     signingConfigs {
-        create("debugConfig") {
-            storeFile = file("${rootDir}/debug.keystore")
-            storePassword = "android"
-            keyAlias = "androiddebugkey"
-            keyPassword = "android"
+        val customKeystore = file("${rootDir}/debug.keystore")
+        if (customKeystore.exists()) {
+            create("debugConfig") {
+                storeFile = customKeystore
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
         }
     }
 
     buildTypes {
         debug {
             isDebuggable = true
-            signingConfig = signingConfigs.getByName("debugConfig")
+            val customKeystore = file("${rootDir}/debug.keystore")
+            if (customKeystore.exists()) {
+                signingConfig = signingConfigs.getByName("debugConfig")
+            } else {
+                signingConfig = signingConfigs.getByName("debug")
+            }
             buildConfigField("boolean", "USE_FIREBASE_EMULATORS", "false")
+            isCrunchPngs = false
         }
         release {
             isMinifyEnabled = false

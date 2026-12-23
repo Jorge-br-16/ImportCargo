@@ -11,16 +11,21 @@ Aplicación Android Oficial de **A Import Cargo (E & G Express Logistic)** para 
 
 ### 📲 Descarga Directa e Inmediata del APK
 
-* **Enlace de Descarga Directa e Inmediata**:  
-  👉 **[AImportCargoApp_v1.0.0.apk](https://raw.githubusercontent.com/Jorge-br-16/ImportCargo/main/apk/AImportCargoApp_v1.0.0.apk)**
+* **Enlace de Descarga Principal (GitHub Releases)**:  
+  👉 **[Descargar AImportCargoApp_v1.0.0.apk](https://github.com/Jorge-br-16/ImportCargo/releases/download/v1.0.0/AImportCargoApp_v1.0.0.apk)**
+
+* **Enlace Alternativo (Directo Raw)**:  
+  👉 **[AImportCargoApp_v1.0.0.apk (Raw)](https://raw.githubusercontent.com/Jorge-br-16/ImportCargo/main/apk/AImportCargoApp_v1.0.0.apk)**
+
+> 💡 **Nota para teléfonos celulares**: Si la descarga no inicia inmediatamente en Chrome/Samsung Internet, asegúrate de activar la opción **"Permitir instalar aplicaciones de fuentes desconocidas"** en la configuración del navegador de tu teléfono.
 
 ---
 
 ### 📱 Código QR Exclusivo para Descargar el APK
 
-Apunta la cámara de cualquier teléfono celular al siguiente código QR para **descargar directamente el instalable `AImportCargoApp_v1.0.0.apk` en tu celular** desde `Jorge-br-16/ImportCargo`:
+Apunta la cámara de cualquier teléfono celular al siguiente código QR para **descargar directamente el instalable `AImportCargoApp_v1.0.0.apk` en tu celular**:
 
-![Código QR Descarga Directa APK](https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=https%3A%2F%2Fraw.githubusercontent.com%2FJorge-br-16%2FImportCargo%2Fmain%2Fapk%2FAImportCargoApp_v1.0.0.apk)
+![Código QR Descarga Directa APK](https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=https%3A%2F%2Fgithub.com%2FJorge-br-16%2FImportCargo%2Freleases%2Fdownload%2Fv1.0.0%2FAImportCargoApp_v1.0.0.apk)
 
 ---
 
